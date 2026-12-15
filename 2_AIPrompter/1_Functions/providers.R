@@ -12,11 +12,13 @@
 #   api_key     NULL = read from the environment variable in config.R
 #               (ANTHROPIC_API_KEY, OPENAI_API_KEY, GEMINI_API_KEY).
 #   max_tokens  maximum length of each reply, in tokens.
-#   temperature NULL = the provider's default.
+#   temperature NULL = the provider's default. (Some OpenAI models only accept the default.)
+#   seed        integer sent with every request where the API supports it (Gemini,
+#               OpenAI); ignored by Claude, whose API has no seed. NULL = no seed.
 #   base_url    NULL = the official API. Set it for proxies or OpenAI-compatible
 #               servers (e.g. Ollama: "http://localhost:11434/v1" with name = "chatgpt").
 llm_provider <- function(name = "claude", model = NULL, api_key = NULL, max_tokens = 1024,
-                         temperature = NULL, base_url = NULL) {
+                         temperature = NULL, seed = NULL, base_url = NULL) {
   key <- tolower(name)
   key <- if (key %in% names(AP_PROVIDER_ALIASES)) AP_PROVIDER_ALIASES[[key]] else key
   if (!key %in% names(AP_PROVIDERS)) {
@@ -28,8 +30,8 @@ llm_provider <- function(name = "claude", model = NULL, api_key = NULL, max_toke
   if (is.null(api_key) && length(cfg$key_env)) {
     found <- Filter(nzchar, Sys.getenv(cfg$key_env))
     if (!length(found)) {
-      stop("No API key for ", key, ". Set ", paste(cfg$key_env, collapse = " or "),
-           " (e.g. in ~/.Renviron, then restart R), or pass api_key = ...", call. = FALSE)
+      stop("No API key for ", key, ". Add ", cfg$key_env[1], "=... to config/api_keys.env ",
+           "(copy config/api_keys.example.env), then source the script again.", call. = FALSE)
     }
     api_key <- found[[1]]
   }
@@ -37,13 +39,16 @@ llm_provider <- function(name = "claude", model = NULL, api_key = NULL, max_toke
   structure(list(
     name = key, model = model %||% cfg$model, api_key = api_key,
     max_tokens = as.integer(max_tokens), temperature = temperature,
+    seed = if (is.null(seed)) NULL else as.integer(seed),
     base_url = sub("/+$", "", base_url %||% cfg$base_url)
   ), class = "llm_provider")
 }
 
 print.llm_provider <- function(x, ...) {
-  cat(sprintf("<llm_provider> %s, model %s, max_tokens %d%s\n", x$name, x$model, x$max_tokens,
-              if (is.null(x$temperature)) "" else sprintf(", temperature %s", x$temperature)))
+  cat(sprintf("<llm_provider> %s, model %s, max_tokens %d%s%s\n", x$name, x$model, x$max_tokens,
+              if (is.null(x$temperature)) "" else sprintf(", temperature %s", x$temperature),
+              if (is.null(x$seed)) "" else sprintf(", seed %d%s", x$seed,
+                if (AP_SEED_SUPPORTED[[x$name]]) "" else " (not supported by this API)")))
   invisible(x)
 }
 
@@ -52,9 +57,11 @@ print.llm_provider <- function(x, ...) {
 
 # ---------------------------------------------------------------------------
 # Requests: list(url, headers, body)
+#   json = TRUE asks for a JSON reply where the API supports it (OpenAI, Gemini);
+#   Claude relies on the prompt asking for JSON.
 # ---------------------------------------------------------------------------
 
-.ap_build_request <- function(p, messages, system = NULL) {
+.ap_build_request <- function(p, messages, system = NULL, json = FALSE) {
   switch(p$name,
     claude = list(
       url = paste0(p$base_url, "/messages"),
@@ -70,7 +77,8 @@ print.llm_provider <- function(x, ...) {
       body = .ap_compact(list(
         model = p$model,
         messages = c(if (!is.null(system)) list(list(role = "system", content = system)), messages),
-        max_completion_tokens = p$max_tokens, temperature = p$temperature
+        max_completion_tokens = p$max_tokens, temperature = p$temperature, seed = p$seed,
+        response_format = if (json) list(type = "json_object")
       ))
     ),
     gemini = list(
@@ -83,7 +91,8 @@ print.llm_provider <- function(x, ...) {
           parts = list(list(text = m$content))
         )),
         generationConfig = .ap_compact(list(maxOutputTokens = p$max_tokens,
-                                            temperature = p$temperature))
+                                            temperature = p$temperature, seed = p$seed,
+                                            responseMimeType = if (json) "application/json"))
       ))
     ),
     stop("No request builder for provider ", p$name)
@@ -138,10 +147,17 @@ print.llm_provider <- function(x, ...) {
   )
 }
 
-# Offline stand-in: replies with a short echo of the last message.
-.ap_mock_reply <- function(p, messages, system = NULL) {
+# Offline stand-in: replies with a short echo of the last message. In JSON mode
+# (batched rewrites) it echoes each item back as {"rewrites": [{"id", "rewrite"}]}.
+.ap_mock_reply <- function(p, messages, system = NULL, json = FALSE) {
   last <- messages[[length(messages)]]$content
   text <- sprintf("[mock reply to: %s]", substr(gsub("\\s+", " ", last), 1, 80))
+  if (json) {
+    items <- tryCatch(jsonlite::fromJSON(sub("^[^{]*", "", last), simplifyVector = FALSE)$items,
+                      error = function(e) list())
+    text <- jsonlite::toJSON(list(rewrites = lapply(items, function(x)
+      list(id = x$id, rewrite = paste("[mock rewrite]", x$text)))), auto_unbox = TRUE)
+  }
   list(text = text, finish = "stop",
        tokens_in = sum(nchar(vapply(messages, `[[`, "", "content"))) %/% 4,
        tokens_out = nchar(text) %/% 4)

@@ -1,168 +1,180 @@
-# The prompting workflow:
-#   1. send the priming message (once)
-#   2. for each row: send prompt_1 + text        -> collect response_1
-#                    send prompt_2 + recommendation -> collect response_2
-# Each row's result is written to the output file as soon as it is done, so a
-# crash, Ctrl+C or exhausted quota loses nothing; rerun to resume.
+# The prompting workflow (Step 2):
+#   send the priming (setup) message, then for each row:
+#     prompt 1 (e.g. with [review])  -> response 1
+#     prompt 2 (e.g. with [rating])  -> response 2
+#
+# Two modes:
+#   "single"  every row is its own conversation: priming -> prompt 1 -> prompt 2,
+#             no history between rows.
+#   "batch"   one conversation: priming, then prompt 1 -> prompt 2 for every row,
+#             with the history of earlier rows. When it gets longer than the model
+#             allows, the oldest rows are dropped from it.
+#
+# Results are saved after every row; rerunning with the same run_id resumes.
 
-# Bundle the three prompts.
-#   priming   first message of every conversation (or the system prompt, see run_prompter)
-#   prompt_1  sent with each text
-#   prompt_2  sent with each recommendation
-#   sep       joins a prompt and its value when the prompt has no placeholder
-# Placeholders: write {text} in prompt_1 or {recommendation} in prompt_2 to put the
-# value there instead of after the prompt.
-prompter_prompts <- function(priming = NULL, prompt_1, prompt_2, sep = "\n\n") {
-  structure(list(priming = priming, prompt_1 = prompt_1, prompt_2 = prompt_2, sep = sep),
+# Bundle the three prompts. Write [column_name] where a value from the row should go,
+# e.g. "The review is [review]". Brackets that don't name a column are left as written.
+prompter_prompts <- function(priming = NULL, prompt_1, prompt_2) {
+  structure(list(priming = priming, prompt_1 = prompt_1, prompt_2 = prompt_2),
             class = "prompter_prompts")
 }
 
-.ap_fill <- function(prompt, value, placeholder, sep) {
-  token <- paste0("{", placeholder, "}")
-  if (grepl(token, prompt, fixed = TRUE)) gsub(token, value, prompt, fixed = TRUE)
-  else paste(prompt, value, sep = sep)
+# Column names used as [placeholders] in a prompt.
+.ap_placeholders <- function(prompt) {
+  if (is.null(prompt)) return(character())
+  m <- regmatches(prompt, gregexpr("\\[[A-Za-z0-9_.]+\\]", prompt))[[1]]
+  unique(gsub("^\\[|\\]$", "", m))
 }
 
-# Pick a column by name or number; NULL = guess.
-.ap_pick_column <- function(data, col, guess, position, label) {
-  if (is.null(col)) {
-    hit <- which(tolower(names(data)) == guess)
-    if (length(hit)) return(names(data)[hit[1]])
-    if (ncol(data) == 2) return(names(data)[position])
-    stop("Can't tell which column holds the ", label, ". Pass ", guess, "_col = <name or number>. ",
-         "Columns: ", paste(names(data), collapse = ", "), call. = FALSE)
+# Replace [column] with that column's value from `row` (a named list of strings).
+.ap_fill <- function(prompt, row) {
+  for (col in intersect(.ap_placeholders(prompt), names(row))) {
+    prompt <- gsub(paste0("[", col, "]"), row[[col]], prompt, fixed = TRUE)
   }
-  if (is.numeric(col)) {
-    if (col < 1 || col > ncol(data)) stop(label, " column number ", col, " is out of range", call. = FALSE)
-    return(names(data)[col])
-  }
-  if (!col %in% names(data)) {
-    stop("No column '", col, "'. Columns: ", paste(names(data), collapse = ", "), call. = FALSE)
-  }
-  col
+  prompt
 }
+
+.ap_msg <- function(role, content) list(role = role, content = content)
 
 # Run the workflow over a data frame.
 #
-#   data                data frame; any size, any column names
-#   prompts             from prompter_prompts()
-#   provider            from llm_provider()
-#   text_col, recommendation_col
-#                       column names or numbers. NULL = a column called "text" /
-#                       "recommendation" (any case), or the 1st / 2nd of two columns.
-#   id_col              column identifying rows (used to resume). NULL = row number.
-#   output_file         .csv file written row by row. NULL = a new timestamped file in
-#                       0_Data/ai_prompter/. FALSE = don't write a file.
-#   resume              if output_file exists, skip rows already done successfully
-#                       (rows that failed are tried again). FALSE = start a new file
-#                       (the old one is renamed, not deleted).
-#   priming_as          "message": priming is sent once as a user message, and it plus the
-#                       model's answer start every conversation. "system": priming is the
-#                       system prompt (cheaper; no reply to it).
-#   conversation        "per_row": each row is a fresh conversation (priming, then that
-#                       row's two prompts). "continuous": one conversation through all rows;
-#                       when it gets too long for the model, the oldest rows are dropped.
-#   max_continuations   how many times to ask the model to continue a reply cut off by
-#                       provider$max_tokens.
-#   max_consecutive_failures
-#                       stop after this many rows in a row fail (e.g. the service is down).
-#   delay               seconds to pause between requests (to stay under rate limits).
+#   data         data frame, e.g. load_clean_data("amazon_All_Beauty"). Any columns:
+#                the prompts pick what they need with [column] placeholders.
+#   prompts      from prompter_prompts()
+#   provider     from llm_provider(); set seed / temperature there
+#   run_id       names the output files: results_{run_id}.arrow and log_{run_id}.txt.
+#                Rerun with the same run_id to resume. NULL = nothing saved.
+#   mode         "single" or "batch" (see top of file)
+#   id_col       column identifying rows; NULL or missing = row numbers
+#   dataset      dataset name, recorded in the log
+#   resume       FALSE = start over (existing files for this run_id are renamed, not deleted)
+#   max_continuations  times to ask the model to continue a reply cut off by max_tokens
+#   max_consecutive_failures  stop after this many rows in a row fail
+#   delay        seconds to wait between requests (helps with low rate limits)
 #
-# Returns a data frame of all results in output_file (or of this run, if no file).
-run_prompter <- function(data, prompts, provider,
-                         text_col = NULL, recommendation_col = NULL, id_col = NULL,
-                         output_file = NULL, resume = TRUE,
-                         priming_as = c("message", "system"),
-                         conversation = c("per_row", "continuous"),
-                         max_continuations = 1, max_consecutive_failures = 3,
+# Returns the results data frame (all rows of the run so far).
+run_prompter <- function(data, prompts, provider, run_id = NULL,
+                         mode = c("single", "batch"), id_col = "id", dataset = NULL,
+                         resume = TRUE, max_continuations = 1, max_consecutive_failures = 3,
                          max_retries = AP_MAX_RETRIES, delay = 0, verbose = TRUE) {
-  priming_as <- match.arg(priming_as)
-  conversation <- match.arg(conversation)
+  mode <- match.arg(mode)
   stopifnot(inherits(prompts, "prompter_prompts"), inherits(provider, "llm_provider"))
   for (p in AP_REQUIRED_PACKAGES) {
-    if (!requireNamespace(p, quietly = TRUE)) stop("Install the ", p, " package: install.packages(\"", p, "\")", call. = FALSE)
+    if (!requireNamespace(p, quietly = TRUE)) stop('Install the ', p, ' package: install.packages("', p, '")', call. = FALSE)
   }
   say <- function(...) if (verbose) message(...)
+  save <- !is.null(run_id)
+  if (save && !grepl("^[A-Za-z0-9_.-]+$", run_id)) {
+    stop("run_id may only contain letters, digits, '_', '-' and '.'", call. = FALSE)
+  }
 
   # ---- Inputs ----
   data <- as.data.frame(data, stringsAsFactors = FALSE)
-  text_col <- .ap_pick_column(data, text_col, "text", 1, "text")
-  rec_col <- .ap_pick_column(data, recommendation_col, "recommendation", 2, "recommendation")
-  ids <- if (is.null(id_col)) seq_len(nrow(data)) else data[[.ap_pick_column(data, id_col, "id", 0, "id")]]
-  ids <- as.character(ids)
-  if (anyDuplicated(ids)) stop("id_col values must be unique", call. = FALSE)
-  as_text <- function(x) ifelse(is.na(x), "", as.character(x))
-  texts <- as_text(data[[text_col]])
-  recs <- as_text(data[[rec_col]])
+  if (!nrow(data)) stop("data has no rows", call. = FALSE)
+  used <- unique(c(.ap_placeholders(prompts$priming), .ap_placeholders(prompts$prompt_1),
+                   .ap_placeholders(prompts$prompt_2)))
+  unknown <- setdiff(used, names(data))
+  if (length(unknown)) {
+    warning("Not columns of data, left as written in the prompts: ",
+            paste0("[", unknown, "]", collapse = ", "), call. = FALSE)
+  }
+  used <- intersect(used, names(data))
+  if (!length(intersect(used, c(.ap_placeholders(prompts$prompt_1), .ap_placeholders(prompts$prompt_2))))) {
+    warning("prompt_1 and prompt_2 use no [column] placeholders: every row gets the same prompts.",
+            call. = FALSE)
+  }
+  ids <- if (!is.null(id_col) && id_col %in% names(data)) as.character(data[[id_col]]) else as.character(seq_len(nrow(data)))
+  if (anyDuplicated(ids)) stop("The values of id_col must be unique", call. = FALSE)
+  values <- lapply(stats::setNames(used, used), function(col) {
+    v <- as.character(data[[col]])
+    ifelse(is.na(v), "", v)
+  })
 
-  # ---- Output file and resume ----
-  if (is.null(output_file)) {
-    output_file <- file.path(AP_OUTPUT_DIR, sprintf("responses_%s_%s.csv", provider$name,
-                                                     format(Sys.time(), "%Y%m%d_%H%M%S")))
-  }
-  write_file <- !isFALSE(output_file)
-  done <- character()
-  if (write_file) {
-    dir.create(dirname(output_file), recursive = TRUE, showWarnings = FALSE)
-    if (file.exists(output_file) && !resume) {
-      backup <- sub("(\\.csv)?$", sprintf("_old_%s.csv", format(Sys.time(), "%Y%m%d_%H%M%S")), output_file)
-      file.rename(output_file, backup)
-      file.rename(.ap_priming_file(output_file), .ap_priming_file(backup))
-      say("Existing results moved to ", backup)
+  settings <- list(
+    run_id = run_id, dataset = dataset, mode = mode, provider = provider$name,
+    model = provider$model, max_tokens = provider$max_tokens, temperature = provider$temperature,
+    seed = provider$seed,
+    seed_note = if (!is.null(provider$seed) && !AP_SEED_SUPPORTED[[provider$name]]) "not supported by this API",
+    priming = prompts$priming, prompt_1 = prompts$prompt_1, prompt_2 = prompts$prompt_2,
+    columns_used = used, rows_in_data = nrow(data)
+  )
+  # Settings that must match to resume a run.
+  key_settings <- c("dataset", "mode", "provider", "model", "max_tokens", "temperature", "seed",
+                    "priming", "prompt_1", "prompt_2")
+
+  # ---- Files and resume ----
+  out_file <- if (save) results_path(run_id)
+  log_file <- if (save) log_path(run_id)
+  previous <- NULL
+  meta <- NULL
+  if (save && file.exists(out_file)) {
+    if (!resume) {
+      stamp <- format(Sys.time(), "%Y%m%d_%H%M%S")
+      file.rename(out_file, sub("\\.arrow$", paste0("_old_", stamp, ".arrow"), out_file))
+      if (file.exists(log_file)) file.rename(log_file, sub("\\.txt$", paste0("_old_", stamp, ".txt"), log_file))
+      say("Earlier results for run '", run_id, "' renamed with _old_", stamp)
+    } else {
+      meta <- read_arrow_metadata(out_file)
+      changed <- Filter(function(k) !identical(as.character(unlist(meta$settings[[k]])),
+                                               as.character(unlist(settings[[k]]))), key_settings)
+      if (length(changed)) {
+        stop("Run '", run_id, "' already exists with different settings (", paste(changed, collapse = ", "),
+             "). Use a new run_id, or resume = FALSE to start this one over.", call. = FALSE)
+      }
+      previous <- read_results(out_file)
     }
-    if (file.exists(output_file)) {
-      previous <- read_results(output_file)
-      done <- previous$id[previous$status %in% c("ok", "truncated")]
-    }
   }
+  done <- if (is.null(previous)) character() else previous$id[previous$status %in% c("ok", "truncated")]
   todo <- which(!ids %in% done)
-  say(sprintf("%s (%s) | %d rows: %d to do, %d already done%s", provider$name, provider$model, nrow(data),
-              length(todo), length(done), if (write_file) paste0("\nOutput: ", output_file) else ""))
-  if (!length(todo)) return(invisible(if (write_file) read_results(output_file) else .ap_empty_results()))
+
+  say(sprintf("%s (%s), %s mode | %d rows: %d to do, %d already done%s", provider$name, provider$model,
+              mode, nrow(data), length(todo), length(done),
+              if (save) paste0("\nResults: ", out_file, "\nLog:     ", log_file) else ""))
+  .ap_log(log_file, if (length(done)) "== Resuming run ==" else "== New run ==", "\n",
+          paste(.ap_format_settings(settings), collapse = "\n"), "\n",
+          sprintf("R %s | rows to do: %d, already done: %d", getRversion(), length(todo), length(done)))
+  if (!length(todo)) return(invisible(previous))
 
   # ---- Priming ----
   system <- NULL
   base <- list()
-  priming <- prompts$priming
-  if (!is.null(priming) && nzchar(priming)) {
-    if (priming_as == "system") {
-      system <- priming
-    } else {
-      priming_reply <- if (write_file) .ap_read_priming(output_file, priming, provider) else NULL
-      if (is.null(priming_reply)) {
-        say("Sending priming message...")
-        r <- tryCatch(llm_chat(provider, list(list(role = "user", content = priming)), NULL,
-                               max_retries, max_continuations, verbose),
-                      error = function(e) e)
-        if (inherits(r, "error")) {
-          message("Priming failed, nothing was run: ", conditionMessage(r))
-          return(invisible(structure(
-            if (write_file && file.exists(output_file)) read_results(output_file) else .ap_empty_results(),
-            stopped = conditionMessage(r))))
-        }
-        priming_reply <- r$text
-        if (write_file) .ap_save_priming(output_file, priming, priming_reply, provider)
+  priming_reply <- meta$priming_reply
+  if (!is.null(prompts$priming) && nzchar(prompts$priming)) {
+    if (is.null(priming_reply)) {
+      say("Sending priming message...")
+      r <- tryCatch(llm_chat(provider, list(.ap_msg("user", prompts$priming)), NULL, max_retries,
+                             max_continuations, verbose), error = function(e) e)
+      if (inherits(r, "error")) {
+        message("Priming failed, nothing was run: ", conditionMessage(r))
+        .ap_log(log_file, "Priming failed: ", conditionMessage(r))
+        return(invisible(structure(previous %||% data.frame(), stopped = conditionMessage(r))))
       }
-      base <- list(list(role = "user", content = priming),
-                   list(role = "assistant", content = priming_reply))
+      priming_reply <- r$text
+      .ap_log(log_file, "Priming reply (", r$tokens_in, " in / ", r$tokens_out, " out tokens):\n", priming_reply)
     }
+    base <- list(.ap_msg("user", prompts$priming), .ap_msg("assistant", priming_reply))
   }
 
-  # ---- Rows ----
-  history <- list()          # only used when conversation = "continuous"
-  results <- list()
-  failures <- 0
-  stopped <- NULL
-  t_start <- Sys.time()
+  # ---- Batch mode: rebuild the shared history from rows already done ----
+  history <- list()
+  exchange <- function(i, r1, r2) {
+    row <- lapply(values, `[`, i)
+    list(.ap_msg("user", .ap_fill(prompts$prompt_1, row)), .ap_msg("assistant", r1),
+         .ap_msg("user", .ap_fill(prompts$prompt_2, row)), .ap_msg("assistant", r2))
+  }
+  if (mode == "batch" && length(done)) {
+    for (i in which(ids %in% done)) {
+      p <- previous[previous$id == ids[i], ]
+      history <- c(history, exchange(i, p$response_1, p$response_2))
+    }
+  }
 
   ask_model <- function(msgs) {
     repeat {
       r <- tryCatch(llm_chat(provider, c(base, history, msgs), system, max_retries,
-                             max_continuations, verbose),
-                    llm_context = function(e) e)
+                             max_continuations, verbose), llm_context = function(e) e)
       if (!inherits(r, "llm_context")) return(r)
-      # Too long: in a continuous conversation, forget the oldest row and try again.
-      if (conversation == "continuous" && length(history) >= 4) {
+      if (mode == "batch" && length(history) >= 4) {
         history <<- history[-(1:4)]
         say("    Conversation too long for the model; dropped the oldest row from it.")
       } else {
@@ -171,34 +183,47 @@ run_prompter <- function(data, prompts, provider,
     }
   }
 
+  # ---- Saving ----
+  results <- previous
+  save_now <- function() {
+    if (save && !is.null(results)) {
+      write_arrow(results, out_file, list(settings = settings, priming_reply = priming_reply))
+    }
+  }
+  on.exit(save_now(), add = TRUE)   # also saves if interrupted (Esc / Ctrl+C)
+
+  # ---- Rows ----
+  failures <- 0
+  stopped <- NULL
+  t_start <- Sys.time()
+  n_new <- c(ok = 0, truncated = 0, error = 0)
+  tokens <- c(0, 0)
+
   for (k in seq_along(todo)) {
     i <- todo[k]
-    row <- list(id = ids[i], text = texts[i], recommendation = recs[i],
-                response_1 = NA_character_, response_2 = NA_character_,
-                finish_1 = NA_character_, finish_2 = NA_character_,
-                status = "error", error = NA_character_, tokens_in = 0, tokens_out = 0,
-                provider = provider$name, model = provider$model,
-                timestamp = format(Sys.time(), "%Y-%m-%d %H:%M:%S"))
+    row_values <- lapply(values, `[`, i)
+    row <- c(list(id = ids[i]), row_values,
+             list(response_1 = NA_character_, response_2 = NA_character_,
+                  finish_1 = NA_character_, finish_2 = NA_character_,
+                  status = "error", error = NA_character_, tokens_in = 0, tokens_out = 0,
+                  model = provider$model, timestamp = format(Sys.time(), "%Y-%m-%d %H:%M:%S")))
     t0 <- Sys.time()
 
     outcome <- tryCatch({
-      msg1 <- list(role = "user", content = .ap_fill(prompts$prompt_1, texts[i], "text", prompts$sep))
+      msg1 <- .ap_msg("user", .ap_fill(prompts$prompt_1, row_values))
       r1 <- ask_model(list(msg1))
       row$response_1 <- r1$text
       row$finish_1 <- r1$finish
       if (delay > 0) Sys.sleep(delay)
 
-      msg2 <- list(role = "user", content = .ap_fill(prompts$prompt_2, recs[i], "recommendation", prompts$sep))
-      r2 <- ask_model(list(msg1, list(role = "assistant", content = r1$text), msg2))
+      msg2 <- .ap_msg("user", .ap_fill(prompts$prompt_2, row_values))
+      r2 <- ask_model(list(msg1, .ap_msg("assistant", r1$text), msg2))
       row$response_2 <- r2$text
       row$finish_2 <- r2$finish
       row$tokens_in <- r1$tokens_in + r2$tokens_in
       row$tokens_out <- r1$tokens_out + r2$tokens_out
       row$status <- if (r1$truncated || r2$truncated) "truncated" else "ok"
-      if (conversation == "continuous") {
-        history <- c(history, list(msg1, list(role = "assistant", content = r1$text),
-                                   msg2, list(role = "assistant", content = r2$text)))
-      }
+      if (mode == "batch") history <- c(history, exchange(i, r1$text, r2$text))
       "ok"
     },
     llm_fatal = function(e) e,
@@ -212,8 +237,12 @@ run_prompter <- function(data, prompts, provider,
       break
     }
 
-    if (write_file) .ap_append_row(row, output_file)
-    results[[length(results) + 1]] <- row
+    new_row <- as.data.frame(row, stringsAsFactors = FALSE)
+    results <- if (is.null(results)) new_row else rbind(results[results$id != ids[i], , drop = FALSE], new_row)
+    save_now()
+    n_new[row$status] <- n_new[row$status] + 1
+    tokens <- tokens + c(row$tokens_in, row$tokens_out)
+    if (!is.na(row$error)) .ap_log(log_file, "Row ", ids[i], " failed: ", row$error)
     failures <- if (identical(outcome, "failed")) failures + 1 else 0
     say(sprintf("[%d/%d] id %s: %s (%s in / %s out tokens, %.1f s)%s", k, length(todo), ids[i],
                 row$status, row$tokens_in, row$tokens_out,
@@ -229,32 +258,24 @@ run_prompter <- function(data, prompts, provider,
   }
 
   # ---- Summary ----
-  this_run <- if (length(results)) do.call(rbind, lapply(results, as.data.frame, stringsAsFactors = FALSE)) else NULL
-  if (verbose) {
-    n <- function(s) if (is.null(this_run)) 0 else sum(this_run$status == s)
-    message(sprintf("\nDone %d of %d rows in %.0f s: %d ok, %d truncated, %d errors. Tokens: %s in / %s out.",
-                    length(results), length(todo), as.numeric(difftime(Sys.time(), t_start, units = "secs")),
-                    n("ok"), n("truncated"), n("error"),
-                    if (is.null(this_run)) 0 else sum(this_run$tokens_in),
-                    if (is.null(this_run)) 0 else sum(this_run$tokens_out)))
-  }
+  summary <- sprintf("Done %d of %d rows in %.0f s: %d ok, %d truncated, %d errors. Tokens: %s in / %s out.",
+                     sum(n_new), length(todo), as.numeric(difftime(Sys.time(), t_start, units = "secs")),
+                     n_new[["ok"]], n_new[["truncated"]], n_new[["error"]], tokens[1], tokens[2])
+  say("\n", summary)
+  .ap_log(log_file, summary)
   if (!is.null(stopped)) {
     message("\nSTOPPED: ", conditionMessage(stopped))
     if (identical(stopped$type, "quota")) message("You may be out of credits or over your usage limit.")
-    if (write_file) {
-      message("Results so far are saved. Run the same run_prompter() call again (same output_file) ",
-              "to continue where it stopped.")
-    }
+    if (save) message("Results so far are saved. Run the same call again (same run_id) to continue.")
+    .ap_log(log_file, "STOPPED: ", conditionMessage(stopped))
   }
-
-  out <- if (write_file && file.exists(output_file)) read_results(output_file) else this_run %||% .ap_empty_results()
-  invisible(structure(out, stopped = if (!is.null(stopped)) conditionMessage(stopped)))
+  invisible(structure(results %||% data.frame(),
+                      stopped = if (!is.null(stopped)) conditionMessage(stopped)))
 }
 
-# Run the workflow for one text + recommendation (or two equal-length vectors).
-# Doesn't write a file unless you give output_file. Returns a data frame.
-prompt_one <- function(text, recommendation, prompts, provider, output_file = FALSE, ...) {
-  run_prompter(data.frame(text = text, recommendation = recommendation, stringsAsFactors = FALSE),
-               prompts, provider, text_col = "text", recommendation_col = "recommendation",
-               output_file = output_file, ...)
+# Run the workflow for one observation: a named list (or one-row data frame) with the
+# columns your prompts use, e.g. list(review = "Great value.", rating = 5).
+# Nothing is saved unless you give a run_id. Returns a one-row data frame.
+prompt_one <- function(row, prompts, provider, run_id = NULL, ...) {
+  run_prompter(as.data.frame(row, stringsAsFactors = FALSE), prompts, provider, run_id = run_id, ...)
 }

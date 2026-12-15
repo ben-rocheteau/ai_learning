@@ -13,10 +13,10 @@
 
 # One HTTP call with retries. Returns the parsed reply (see .ap_parse_response).
 .ap_request <- function(provider, messages, system = NULL, max_retries = AP_MAX_RETRIES,
-                        verbose = TRUE) {
-  if (provider$name == "mock") return(.ap_mock_reply(provider, messages, system))
+                        verbose = TRUE, json = FALSE) {
+  if (provider$name == "mock") return(.ap_mock_reply(provider, messages, system, json))
 
-  req <- .ap_build_request(provider, messages, system)
+  req <- .ap_build_request(provider, messages, system, json)
   body <- jsonlite::toJSON(req$body, auto_unbox = TRUE, null = "null")
 
   for (attempt in 0:max_retries) {
@@ -63,16 +63,16 @@
 # If the reply hits max_tokens, asks the model to continue up to
 # `max_continuations` times and joins the parts.
 llm_chat <- function(provider, messages, system = NULL, max_retries = AP_MAX_RETRIES,
-                     max_continuations = 1, verbose = TRUE) {
+                     max_continuations = 1, verbose = TRUE, json = FALSE) {
   if (is.character(messages)) messages <- list(list(role = "user", content = paste(messages, collapse = "\n")))
-  reply <- .ap_request(provider, messages, system, max_retries, verbose)
+  reply <- .ap_request(provider, messages, system, max_retries, verbose, json)
   n_cont <- 0
   while (reply$finish == "length" && n_cont < max_continuations) {
     n_cont <- n_cont + 1
     if (verbose) message("    Reply hit the token limit; asking the model to continue (", n_cont, ")")
     messages <- c(messages, list(list(role = "assistant", content = reply$text),
                                  list(role = "user", content = AP_CONTINUE_PROMPT)))
-    more <- .ap_request(provider, messages, system, max_retries, verbose)
+    more <- .ap_request(provider, messages, system, max_retries, verbose, json)
     reply <- list(text = paste0(reply$text, more$text), finish = more$finish,
                   tokens_in = reply$tokens_in + more$tokens_in,
                   tokens_out = reply$tokens_out + more$tokens_out)

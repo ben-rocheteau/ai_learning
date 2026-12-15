@@ -1,4 +1,5 @@
-# Settings for the AI prompter. Loaded with source() by 2_AIPrompter/run_prompter.R.
+# Settings for the LLM code. Loaded with source() by 2_AIPrompter/run_prompter.R and
+# 1_Data_Cleaning/build_dataset.R (which uses Gemini to rewrite reviews).
 # Names start with AP_ so they don't clash with 1_Data_Cleaning's helpers.
 
 # This file lives in <repo>/2_AIPrompter/1_Functions/, so the repo root is two folders up.
@@ -8,11 +9,30 @@ AP_REPO_ROOT <- local({
   normalizePath(file.path(dirname(files[[1]]), "..", ".."), winslash = "/")
 })
 
-# Results go next to the datasets, in the git-ignored 0_Data folder.
-AP_OUTPUT_DIR <- file.path(Sys.getenv("AI_LEARNING_DATA_DIR", file.path(AP_REPO_ROOT, "0_Data")),
-                           "ai_prompter")
+# Results and logs go next to the datasets, in the git-ignored 0_Data folder:
+#   0_Data/2_Outputs/results_{run_id}.arrow    0_Data/3_Logs/log_{run_id}.txt
+AP_DATA_DIR <- Sys.getenv("AI_LEARNING_DATA_DIR", file.path(AP_REPO_ROOT, "0_Data"))
+AP_OUTPUT_DIR <- file.path(AP_DATA_DIR, "2_Outputs")
+AP_LOG_DIR <- file.path(AP_DATA_DIR, "3_Logs")
 
-AP_REQUIRED_PACKAGES <- c("curl", "jsonlite")
+AP_REQUIRED_PACKAGES <- c("curl", "jsonlite", "arrow")
+
+# ---------------------------------------------------------------------------
+# API keys: config/api_keys.env (git-ignored; copy config/api_keys.example.env).
+# Non-empty values are loaded into environment variables; keys already set
+# elsewhere (e.g. ~/.Renviron) are used when the file leaves them empty.
+# ---------------------------------------------------------------------------
+AP_KEY_FILE <- file.path(AP_REPO_ROOT, "config", "api_keys.env")
+local({
+  if (!file.exists(AP_KEY_FILE)) return()
+  lines <- trimws(readLines(AP_KEY_FILE, warn = FALSE))
+  lines <- lines[grepl("^[A-Za-z_][A-Za-z0-9_]*\\s*=", lines)]
+  keys <- trimws(sub("=.*$", "", lines))
+  values <- trimws(sub("^[^=]*=", "", lines))
+  values <- gsub('^["\']|["\']$', "", values)
+  keep <- nzchar(values)
+  if (any(keep)) do.call(Sys.setenv, as.list(stats::setNames(values[keep], keys[keep])))
+})
 
 # ---------------------------------------------------------------------------
 # Providers
@@ -35,6 +55,7 @@ AP_PROVIDERS <- list(
   ),
   gemini = list(
     model    = "gemini-flash-latest",          # Google's alias for the latest Flash model
+                                               # (cheaper: "gemini-flash-lite-latest")
     key_env  = c("GEMINI_API_KEY", "GOOGLE_API_KEY"),
     base_url = "https://generativelanguage.googleapis.com/v1beta"
   ),
@@ -44,6 +65,10 @@ AP_PROVIDERS <- list(
     base_url = NA_character_
   )
 )
+
+# Which APIs accept a random seed. Claude's API has none; OpenAI's is "best effort".
+# Even with a seed, replies are not guaranteed to be identical between runs.
+AP_SEED_SUPPORTED <- c(claude = FALSE, chatgpt = TRUE, gemini = TRUE, mock = TRUE)
 
 # Other names accepted by llm_provider().
 AP_PROVIDER_ALIASES <- c(

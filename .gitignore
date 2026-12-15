@@ -29,3 +29,6 @@ Thumbs.db
 *.fls
 *.fdb_latexmk
 *.synctex.gz
+
+# --- API keys (copy config/api_keys.example.env to config/api_keys.env) ---
+config/api_keys.env

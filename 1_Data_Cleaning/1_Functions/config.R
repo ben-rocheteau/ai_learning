@@ -1,5 +1,5 @@
 # Shared paths and dataset settings.
-# Loaded with source() by 1_Data_Cleaning/setup_data.R (or your own scripts).
+# Loaded with source() by the scripts in 1_Data_Cleaning/ (or your own scripts).
 
 # This file lives in <repo>/1_Data_Cleaning/1_Functions/, so the repo root is two
 # folders up. source() records the file being read as `ofile`; take the innermost.
@@ -10,8 +10,11 @@ REPO_ROOT <- local({
 })
 DATA_DIR <- Sys.getenv("AI_LEARNING_DATA_DIR", file.path(REPO_ROOT, "0_Data"))
 
-AMAZON_DIR <- file.path(DATA_DIR, "amazon_reviews_2023")
-IMDB_DIR <- file.path(DATA_DIR, "imdb_50k")
+RAW_DIR <- file.path(DATA_DIR, "0_Raw_Data")      # downloads, as published: {dataset}.{extension}
+CLEAN_DIR <- file.path(DATA_DIR, "1_Clean_Data")  # cleaned + rewritten: {dataset}.arrow
+
+# Dataset definitions (columns to keep, sample size, seed) live in config/datasets.R.
+source(file.path(REPO_ROOT, "config", "datasets.R"))
 
 # ---------------------------------------------------------------------------
 # Amazon Reviews 2023 (https://amazon-reviews-2023.github.io/)
@@ -49,12 +52,10 @@ amazon_url <- function(category, part) {
   }
 }
 
+# Raw files are named after the dataset: amazon_<Category>.jsonl.gz (reviews) and
+# amazon_<Category>_meta.jsonl.gz (item metadata).
 amazon_path <- function(category, part) {
-  if (part == "reviews") {
-    file.path(AMAZON_DIR, "reviews", paste0(category, ".jsonl.gz"))
-  } else {
-    file.path(AMAZON_DIR, "meta", paste0("meta_", category, ".jsonl.gz"))
-  }
+  file.path(RAW_DIR, paste0("amazon_", category, if (part == "meta") "_meta", ".jsonl.gz"))
 }
 
 # ---------------------------------------------------------------------------
@@ -66,4 +67,5 @@ IMDB_KAGGLE_URL <- Sys.getenv(
   "IMDB_KAGGLE_URL",
   paste0("https://www.kaggle.com/api/v1/datasets/download/", IMDB_KAGGLE_HANDLE)
 )
-IMDB_CSV_NAME <- "IMDB Dataset.csv"
+IMDB_CSV_NAME <- "IMDB Dataset.csv"                 # name inside Kaggle's zip
+IMDB_RAW_PATH <- file.path(RAW_DIR, "imdb.csv")     # saved as dataset "imdb"
