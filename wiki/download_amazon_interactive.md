@@ -28,5 +28,5 @@ download_amazon_interactive()
 
 ## Related
 
-- **Calls:** [`download_amazon`](download_amazon), [`amazon_select`](amazon_select)
+- **Calls:** [`amazon_select`](amazon_select), [`download_amazon`](download_amazon)
 - **Called by:** [`setup_data`](setup_data)

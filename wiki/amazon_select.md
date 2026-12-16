@@ -38,5 +38,5 @@ choice <- amazon_select()
 
 ## Related
 
-- **Calls:** [`human_size`](human_size), [`ask`](ask), [`amazon_status`](amazon_status), [`print_status_table`](print_status_table), [`parse_selection`](parse_selection)
+- **Calls:** [`amazon_status`](amazon_status), [`print_status_table`](print_status_table), [`ask`](ask), [`parse_selection`](parse_selection), [`human_size`](human_size)
 - **Called by:** [`download_amazon_interactive`](download_amazon_interactive)

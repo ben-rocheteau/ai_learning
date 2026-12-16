@@ -1,8 +1,8 @@
 # `amazon_path`
 
-**Main function** · defined in [config.R](File-config) ([`1_Data_Cleaning/1_Functions/config.R`](https://github.com/ben-rocheteau/ai_learning/blob/main/1_Data_Cleaning/1_Functions/config.R#L52))
+**Main function** · defined in [config.R](File-config) ([`1_Data_Cleaning/1_Functions/config.R`](https://github.com/ben-rocheteau/ai_learning/blob/main/1_Data_Cleaning/1_Functions/config.R#L57))
 
-Local path where one Amazon Reviews 2023 file is (or will be) stored.
+Local path where one raw Amazon Reviews 2023 file is (or will be) stored.
 
 ## Usage
 
@@ -14,12 +14,16 @@ amazon_path(category, part)
 
 | Argument | Description |
 |---|---|
-| `category` | Category name. |
+| `category` | Category name, e.g. `"All_Beauty"`. |
 | `part` | `"reviews"` or `"meta"`. |
 
 ## Value
 
-A path under `AMAZON_DIR`: `reviews/<Category>.jsonl.gz` or `meta/meta_<Category>.jsonl.gz`.
+`0_Data/0_Raw_Data/amazon_<Category>.jsonl.gz` for reviews, `0_Data/0_Raw_Data/amazon_<Category>_meta.jsonl.gz` for item metadata.
+
+## Details
+
+Raw files are named after the dataset they belong to (`amazon_<Category>`), so every raw file sits in one folder.
 
 ## Example
 
@@ -30,4 +34,4 @@ file.exists(amazon_path("Software", "reviews"))
 ## Related
 
 - **Calls:** none
-- **Called by:** [`download_amazon`](download_amazon), [`load_amazon_reviews`](load_amazon_reviews), [`load_amazon_meta`](load_amazon_meta)
+- **Called by:** [`download_amazon`](download_amazon), [`amazon_status`](amazon_status), [`raw_path`](raw_path), [`load_amazon_reviews`](load_amazon_reviews), [`load_amazon_meta`](load_amazon_meta)

@@ -4,16 +4,6 @@ Source: [`1_Data_Cleaning/1_Functions/download_amazon_reviews.R`](https://github
 
 Downloads Amazon Reviews 2023 files and runs the interactive menu.
 
-## Files produced
-
-```
-0_Data/amazon_reviews_2023/
-  reviews/<Category>.jsonl.gz      user reviews
-  meta/meta_<Category>.jsonl.gz    item metadata
-```
-
-Both are gzipped JSON Lines (one JSON object per line), as published by the dataset authors.
-
 ## Functions
 
 | Function | Description |

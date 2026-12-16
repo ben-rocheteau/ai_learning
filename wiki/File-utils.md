@@ -2,7 +2,7 @@
 
 Source: [`1_Data_Cleaning/1_Functions/utils.R`](https://github.com/ben-rocheteau/ai_learning/blob/main/1_Data_Cleaning/1_Functions/utils.R)
 
-General helpers: package checks, downloads, size lookups, prompts and command-line parsing. Also defines `REQUIRED_PACKAGES` (`curl`, `jsonlite`).
+General helpers: package checks, downloads, size lookups, prompts and command-line parsing.
 
 ## Functions
 

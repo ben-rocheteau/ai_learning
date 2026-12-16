@@ -7,7 +7,11 @@ Downloads chosen parts of chosen Amazon categories, without prompts.
 ## Usage
 
 ```r
-download_amazon(categories = AMAZON_DEFAULT_CATEGORIES, parts = AMAZON_PARTS, overwrite = FALSE)
+download_amazon(
+  categories = AMAZON_DEFAULT_CATEGORIES,
+  parts = AMAZON_PARTS,
+  overwrite = FALSE
+)
 ```
 
 ## Arguments
@@ -30,5 +34,5 @@ download_amazon(c("Software", "Video_Games"), parts = "reviews")
 
 ## Related
 
-- **Calls:** [`amazon_url`](amazon_url), [`amazon_path`](amazon_path), [`check_packages`](check_packages), [`download_file`](download_file)
-- **Called by:** [`setup_data`](setup_data), [`download_amazon_interactive`](download_amazon_interactive)
+- **Calls:** [`check_packages`](check_packages), [`download_file`](download_file), [`amazon_url`](amazon_url), [`amazon_path`](amazon_path)
+- **Called by:** [`build_dataset`](build_dataset), [`download_amazon_interactive`](download_amazon_interactive), [`setup_data`](setup_data)

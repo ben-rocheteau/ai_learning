@@ -170,7 +170,13 @@ each provider's current model list.
 ## Documentation
 
 Detailed docs (code structure, dependencies, one page per script and function) are in
-[`wiki/`](wiki/Home.md). They predate the two-step pipeline and need updating. They are, formatted for the GitHub wiki. To publish or update the wiki:
+[`wiki/`](wiki/Home.md), formatted for the GitHub wiki.
+
+Function, file and index pages are generated from the code: after changing a function, update its
+entry in `tools/wiki_content.R` and run `Rscript tools/build_wiki.R` (it warns about functions or
+arguments that aren't documented). `Home`, `Configuration` and the `Script-*` pages are written by hand.
+
+To publish or update the wiki:
 
 1. Once only: on GitHub, open the repo's **Wiki** tab and create any first page
    (this creates the wiki).
@@ -210,5 +216,9 @@ config/
     llm_call.R                  # one LLM call with retries and continuation
     prompter.R                  # run_prompter(), prompt_one(), prompter_prompts()
     output.R                    # .arrow read/write, logs, write_results()
+docs/slides/                    # overview slides (Beamer)
+tools/
+  build_wiki.R                  # regenerates the wiki function pages
+  wiki_content.R                # hand-written descriptions used by build_wiki.R
 wiki/                           # GitHub wiki pages (see Documentation)
 ```

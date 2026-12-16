@@ -34,4 +34,4 @@ read_jsonl_gz(amazon_path("All_Beauty", "reviews"), n_max = 100)
 ## Related
 
 - **Calls:** [`check_packages`](check_packages), [`.check_file`](check_file)
-- **Called by:** [`load_amazon_reviews`](load_amazon_reviews), [`load_amazon_meta`](load_amazon_meta)
+- **Called by:** [`load_raw_dataset`](load_raw_dataset), [`load_amazon_reviews`](load_amazon_reviews), [`load_amazon_meta`](load_amazon_meta)

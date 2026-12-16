@@ -33,5 +33,5 @@ subset(status, have)
 
 ## Related
 
-- **Calls:** [`check_packages`](check_packages), [`remote_sizes`](remote_sizes)
+- **Calls:** [`check_packages`](check_packages), [`amazon_url`](amazon_url), [`amazon_path`](amazon_path), [`remote_sizes`](remote_sizes)
 - **Called by:** [`amazon_select`](amazon_select)

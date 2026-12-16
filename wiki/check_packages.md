@@ -31,4 +31,4 @@ check_packages()
 ## Related
 
 - **Calls:** none
-- **Called by:** [`setup_data`](setup_data), [`download_amazon`](download_amazon), [`amazon_status`](amazon_status), [`download_imdb`](download_imdb), [`read_jsonl_gz`](read_jsonl_gz)
+- **Called by:** [`build_dataset`](build_dataset), [`download_amazon`](download_amazon), [`amazon_status`](amazon_status), [`download_imdb`](download_imdb), [`read_jsonl_gz`](read_jsonl_gz), [`load_clean_data`](load_clean_data), [`setup_data`](setup_data)

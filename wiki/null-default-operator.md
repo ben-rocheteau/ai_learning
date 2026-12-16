@@ -1,6 +1,6 @@
 # `%||%`
 
-**Internal helper** · defined in [utils.R](File-utils) ([`1_Data_Cleaning/1_Functions/utils.R`](https://github.com/ben-rocheteau/ai_learning/blob/main/1_Data_Cleaning/1_Functions/utils.R#L5))
+**Internal helper** · defined in [utils.R](File-utils) ([`1_Data_Cleaning/1_Functions/utils.R`](https://github.com/ben-rocheteau/ai_learning/blob/main/1_Data_Cleaning/1_Functions/utils.R#L5)); also defined in [providers.R](File-providers)
 
 Returns `a`, or `b` when `a` is `NULL`. Base R only has this operator from 4.4, so it is defined here for older versions.
 
@@ -31,4 +31,4 @@ NULL %||% "default"   #> "default"
 ## Related
 
 - **Calls:** none
-- **Called by:** [`setup_data`](setup_data), [`kaggle_handle`](kaggle_handle)
+- **Called by:** [`.rewrite_batch`](rewrite_batch), [`rewrite_reviews`](rewrite_reviews), [`kaggle_handle`](kaggle_handle), [`run_prompter`](run_prompter), [`llm_provider`](llm_provider), [`.ap_parse_response`](ap_parse_response), [`.ap_classify_error`](ap_classify_error), [`setup_data`](setup_data)

@@ -2,7 +2,13 @@
 
 Source: [`1_Data_Cleaning/setup_data.R`](https://github.com/ben-rocheteau/ai_learning/blob/main/1_Data_Cleaning/setup_data.R)
 
-The script you run to download the datasets. It finds the repo, loads every helper in `1_Functions/`, defines [`setup_data`](setup_data) and runs it.
+Optional script for downloading raw data in bulk into `0_Data/0_Raw_Data/`. It finds the repo, loads every
+helper in `1_Data_Cleaning/1_Functions/` (plus the prompter's `config.R`, which reads Kaggle keys from
+`config/api_keys.env`), defines [`setup_data`](setup_data) and runs it.
+
+You don't need it for the normal workflow: [build_dataset.R](Script-build_dataset) downloads the one raw
+file it needs. Use this script to fetch several Amazon categories at once, or to see how big each one is
+before choosing.
 
 ## How to run
 
@@ -48,7 +54,7 @@ The script needs to know where it is saved to load `1_Functions/`. It tries, in 
 4. the working directory.
 
 From each candidate it walks up the folders until it finds one containing
-`1_Data_Cleaning/1_Functions`. If none matches, it stops and asks you to open `ai_learning.Rproj`
+`1_Data_Cleaning/1_Functions`. The other entry scripts use the same method. If none matches, it stops and asks you to open `ai_learning.Rproj`
 or `setwd()` to the repo.
 
 ## Sections of the script
@@ -63,4 +69,4 @@ or `setwd()` to the repo.
 
 | Function | Description |
 |---|---|
-| [`setup_data`](setup_data) | Downloads every dataset into `0_Data/`. This is what runs when you source or `Rscript` the setup script. |
+| [`setup_data`](setup_data) | Downloads raw datasets into `0_Data/0_Raw_Data/`. This is what runs when you source or `Rscript` the setup script. |

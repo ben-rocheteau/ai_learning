@@ -1,8 +1,8 @@
 # `load_amazon_meta`
 
-**Main function** · defined in [load_data.R](File-load_data) ([`1_Data_Cleaning/1_Functions/load_data.R`](https://github.com/ben-rocheteau/ai_learning/blob/main/1_Data_Cleaning/1_Functions/load_data.R#L34))
+**Main function** · defined in [load_data.R](File-load_data) ([`1_Data_Cleaning/1_Functions/load_data.R`](https://github.com/ben-rocheteau/ai_learning/blob/main/1_Data_Cleaning/1_Functions/load_data.R#L110))
 
-Loads one category's Amazon item metadata.
+Loads one category's raw Amazon item metadata (only present if you downloaded the metadata part).
 
 ## Usage
 
@@ -35,5 +35,5 @@ merged <- merge(reviews, meta[, c("parent_asin", "title", "price")],
 
 ## Related
 
-- **Calls:** [`amazon_path`](amazon_path), [`read_jsonl_gz`](read_jsonl_gz)
+- **Calls:** [`read_jsonl_gz`](read_jsonl_gz), [`amazon_path`](amazon_path)
 - **Called by:** no other function (you call it directly)
