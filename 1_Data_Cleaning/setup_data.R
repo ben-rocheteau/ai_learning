@@ -1,4 +1,5 @@
-# One-shot setup: download every dataset into 0_Data/ (git-ignored).
+# Download raw datasets into 0_Data/0_Raw_Data/ (git-ignored), with an interactive menu.
+# To download, clean and rewrite one dataset in one go, use build_dataset.R instead.
 #
 # In RStudio: open this file and click "Source" (or run it line by line).
 #
@@ -31,6 +32,8 @@ local({
       fn_dir <- file.path(dir, "1_Data_Cleaning", "1_Functions")
       if (dir.exists(fn_dir)) {
         for (f in list.files(fn_dir, pattern = "\\.R$", full.names = TRUE)) source(f)
+        # Also loads config/api_keys.env (Kaggle keys) via the prompter's config.
+        source(file.path(dir, "2_AIPrompter", "1_Functions", "config.R"))
         return(invisible())
       }
       if (dirname(dir) == dir) break
