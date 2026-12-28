@@ -176,19 +176,10 @@ Function, file and index pages are generated from the code: after changing a fun
 entry in `tools/wiki_content.R` and run `Rscript tools/build_wiki.R` (it warns about functions or
 arguments that aren't documented). `Home`, `Configuration` and the `Script-*` pages are written by hand.
 
-To publish or update the wiki:
-
-1. Once only: on GitHub, open the repo's **Wiki** tab and create any first page
-   (this creates the wiki).
-2. Copy the pages over and push:
-
-```bash
-git clone https://github.com/ben-rocheteau/ai_learning.wiki.git ../ai_learning.wiki
-```
-
-```bash
-cp wiki/*.md ../ai_learning.wiki/ && cd ../ai_learning.wiki && git add -A && git commit -m "Update wiki" && git push
-```
+The wiki publishes itself: whenever `wiki/` changes on `main`, the **Publish wiki** GitHub Action
+(`.github/workflows/publish-wiki.yml`) copies every page to the repo's wiki. To force a sync, open the
+**Actions** tab, choose **Publish wiki** and click **Run workflow**. Don't edit pages on GitHub
+directly: the next sync replaces them with the files in `wiki/`.
 
 ## Layout
 
@@ -217,6 +208,8 @@ config/
     prompter.R                  # run_prompter(), prompt_one(), prompter_prompts()
     output.R                    # .arrow read/write, logs, write_results()
 docs/slides/                    # overview slides (Beamer)
+.github/workflows/
+  publish-wiki.yml              # copies wiki/ to the GitHub wiki on every change
 tools/
   build_wiki.R                  # regenerates the wiki function pages
   wiki_content.R                # hand-written descriptions used by build_wiki.R
