@@ -1,0 +1,230 @@
+% Overview of the ai_learning repository.
+% Build: latexmk -pdf repo_overview.tex   (from docs/slides/)
+\documentclass[aspectratio=169,10pt]{beamer}
+\usetheme[progressbar=frametitle, numbering=fraction]{metropolis}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{booktabs}
+\usepackage{listings}
+\usepackage{tikz}
+\usetikzlibrary{positioning, arrows.meta, fit}
+
+\definecolor{accent}{HTML}{1F6F8B}
+\definecolor{soft}{HTML}{E8F1F4}
+\setbeamercolor{frametitle}{bg=accent}
+\setbeamercolor{progress bar}{fg=accent!60}
+\setbeamercolor{alerted text}{fg=accent}
+
+\lstset{basicstyle=\ttfamily\scriptsize, keywordstyle=\color{accent}\bfseries,
+        commentstyle=\color{gray}, stringstyle=\color{teal!70!black},
+        language=R, columns=fullflexible, keepspaces=true, showstringspaces=false,
+        frame=none, backgroundcolor=\color{soft}}
+
+\newcommand{\code}[1]{\texttt{#1}}
+
+\title{ai\_learning}
+\subtitle{Current state of the repository}
+\date{December 2026}
+
+\tikzset{
+  box/.style={draw=accent, fill=soft, rounded corners=3pt, minimum height=8mm,
+              align=center, font=\small, inner sep=4pt},
+  reply/.style={box, fill=white, dashed},
+  file/.style={box, fill=white, font=\footnotesize\ttfamily},
+  arr/.style={-{Stealth[length=2mm]}, accent, thick}}
+
+\begin{document}
+
+\maketitle
+
+% ---------------------------------------------------------------------------
+\begin{frame}{What the repo does}
+  A two-step pipeline in \alert{R}, run on \alert{one dataset at a time}
+  (\code{imdb} or \code{amazon\_<Category>}):
+  \vspace{6pt}
+  \begin{columns}[T]
+    \column{0.48\textwidth}
+      \alert{1. Dataset generation} \\[2pt]
+      Download, take a seeded sample, clean, and have \alert{Gemini rewrite} each review.
+      \begin{itemize}
+        \item Amazon Reviews 2023 (34 categories)
+        \item IMDB 50K movie reviews
+      \end{itemize}
+    \column{0.48\textwidth}
+      \alert{2. AI prompting} \\[2pt]
+      Priming, then two prompts per row, sent to an LLM; every reply saved.
+      \begin{itemize}
+        \item Claude, ChatGPT, Gemini
+        \item Offline mock model for dry runs
+      \end{itemize}
+  \end{columns}
+  \vfill
+  \begin{itemize}
+    \item Data, results and API keys stay \alert{out of git}
+    \item Packages: \code{curl}, \code{jsonlite}, \code{arrow}
+  \end{itemize}
+\end{frame}
+
+% ---------------------------------------------------------------------------
+\begin{frame}[fragile]{Repository structure}
+\begin{lstlisting}[language={}, columns=fixed, basicstyle=\ttfamily\scriptsize]
+ai_learning/
+|-- config/            datasets.R (columns, sample, seed); api_keys.env (git-ignored)
+|-- 0_Data/            git-ignored
+|   |-- 0_Raw_Data/    imdb.csv, amazon_<Category>.jsonl.gz
+|   |-- 1_Clean_Data/  {dataset}.arrow
+|   |-- 2_Outputs/     results_{run_id}.arrow
+|   `-- 3_Logs/        log_build_{dataset}.txt, log_{run_id}.txt
+|-- 1_Data_Cleaning/
+|   |-- build_dataset.R   step 1 (setup_data.R: optional bulk downloads)
+|   `-- 1_Functions/      downloads, loaders, cleaning, rewrite
+|-- 2_AIPrompter/
+|   |-- run_prompter.R    step 2
+|   `-- 1_Functions/      providers, retries, prompter, output
+|-- tools/  wiki/  docs/slides/
+\end{lstlisting}
+  \vspace{2pt}
+  \small One script to run per step; settings at the top. Scripts find the repo themselves.
+\end{frame}
+
+% ---------------------------------------------------------------------------
+\begin{frame}{Step 1: \code{build\_dataset.R}}
+  \centering
+  \resizebox{0.95\textwidth}{!}{%
+  \begin{tikzpicture}
+    \node[file] (raw) {0\_Raw\_Data/\\\{dataset\}.jsonl.gz};
+    \node[box, right=6mm of raw] (smp) {Seeded\\sample};
+    \node[box, right=6mm of smp] (cln) {Clean\\columns, HTML,\\duplicates};
+    \node[box, right=6mm of cln] (rw) {Gemini rewrite\\\code{transformed\_review}};
+    \node[file, right=6mm of rw] (out) {1\_Clean\_Data/\\\{dataset\}.arrow};
+    \draw[arr] (raw) -- (smp);
+    \draw[arr] (smp) -- (cln);
+    \draw[arr] (cln) -- (rw);
+    \draw[arr] (rw) -- (out);
+  \end{tikzpicture}}
+  \vfill
+  \begin{columns}[T]
+    \column{0.48\textwidth}\small
+      \begin{itemize}
+        \item 1,000 rows, seed 42 (\code{config/datasets.R})
+        \item Stable \code{id}: row number in the raw file
+        \item IMDB: \code{rating} = sentiment
+      \end{itemize}
+    \column{0.48\textwidth}\small
+      \begin{itemize}
+        \item Settings stored in the \code{.arrow} file and the log
+        \item Downloads the raw file if missing
+        \item Stops? \alert{Rerun}: done rows are kept
+      \end{itemize}
+  \end{columns}
+\end{frame}
+
+% ---------------------------------------------------------------------------
+\begin{frame}{Step 1: keeping the rewrite cheap}
+  \begin{itemize}
+    \item \alert{Gemini Flash-Lite}, temperature 0, seed 42
+    \item \alert{20 reviews per request}, answered as JSON:\\[2pt]
+      {\small\code{\{"rewrites": [\{"id": "17", "rewrite": "..."\}, ...]\}}}
+    \item 1,000 reviews $\approx$ 50 requests: usually within the free tier
+    \item Bad reply (cut off, invalid JSON, missing id): \alert{split the batch in half} and retry
+    \item Out of quota: stop and save; rerun the next day to continue
+    \item Gemini's Batch API (50\% off, results within 24\,h): only worth it for much larger samples
+  \end{itemize}
+\end{frame}
+
+% ---------------------------------------------------------------------------
+\begin{frame}{Step 2: \code{run\_prompter.R}}
+  \centering
+  \resizebox{0.9\textwidth}{!}{%
+  \begin{tikzpicture}
+    \node[box] (prime) {Priming};
+    \node[box, right=8mm of prime] (p1) {Prompt 1\\\code{[transformed\_review]}};
+    \node[reply, right=5mm of p1] (r1) {Response 1};
+    \node[box, right=5mm of r1] (p2) {Prompt 2\\\code{[rating]}};
+    \node[reply, right=5mm of p2] (r2) {Response 2};
+    \draw[arr] (prime) -- (p1);
+    \draw[arr] (p1) -- (r1);
+    \draw[arr] (r1) -- (p2);
+    \draw[arr] (p2) -- (r2);
+    \node[draw=accent, dashed, rounded corners, fit=(p1)(r2), inner sep=6pt,
+          label={[font=\small, text=accent]below:for each row}] {};
+  \end{tikzpicture}}
+  \vfill
+  \small
+  \begin{tabular}{@{}p{0.14\textwidth}p{0.8\textwidth}@{}}
+    \toprule
+    \code{single} & Each row is its own conversation, no history between rows. Priming reply fetched once, reused. \\
+    \code{batch} & One conversation with the history of earlier rows. Cost grows with every row; oldest rows dropped when too long. \\
+    \bottomrule
+  \end{tabular}
+  \vspace{4pt}
+
+  Saved after every row to \code{results\_\{run\_id\}.arrow}; settings logged to \code{log\_\{run\_id\}.txt}.
+\end{frame}
+
+% ---------------------------------------------------------------------------
+\begin{frame}[fragile]{Step 2: usage}
+\begin{lstlisting}
+PROVIDER <- llm_provider("claude", temperature = 0, seed = 42)  # "chatgpt", "gemini", "mock"
+PROMPTS  <- prompter_prompts(
+  priming  = "You will read product reviews one at a time.",
+  prompt_1 = "The review is: [transformed_review]",
+  prompt_2 = "Our model thinks this is likely to have a [rating] rating. Agree?")
+
+results <- run_prompter(load_clean_data("amazon_All_Beauty"), PROMPTS, PROVIDER,
+                        run_id = "amazon_beauty_claude_v1", mode = "single")
+
+one <- prompt_one(list(transformed_review = "Great value.", rating = 5), PROMPTS, PROVIDER)
+\end{lstlisting}
+  \vspace{2pt}
+  \small
+  \begin{itemize}
+    \item \code{[column]} placeholders: any column of the dataset
+    \item Same \code{run\_id} = resume; changed prompts or model under it are refused
+    \item Keys in \code{config/api\_keys.env} (git-ignored), never in the code
+  \end{itemize}
+\end{frame}
+
+% ---------------------------------------------------------------------------
+\begin{frame}{Robustness and reproducibility}
+  \small
+  \begin{tabular}{@{}p{0.36\textwidth}p{0.58\textwidth}@{}}
+    \toprule
+    Problem & What happens \\
+    \midrule
+    Reply cut off by token limit & Model asked to continue; parts joined \\
+    Rate limit, overload, server error & Wait and retry (server's delay or back-off) \\
+    Out of credits / quota, bad key & Stops cleanly; \alert{rerun to resume} \\
+    Crash or \code{Ctrl+C} & Done rows already saved; files written safely \\
+    \bottomrule
+  \end{tabular}
+  \vfill
+  \begin{itemize}
+    \item Samples: seeded, always the same rows
+    \item LLM seeds: Gemini yes, ChatGPT best effort, \alert{Claude none} (use temperature 0)
+    \item Every build and run logs its model, prompts, seed and date
+  \end{itemize}
+\end{frame}
+
+% ---------------------------------------------------------------------------
+\begin{frame}{Status and next steps}
+  \begin{columns}[T]
+    \column{0.48\textwidth}
+      \alert{Done}
+      \begin{itemize}\small
+        \item Two-step pipeline, configurable per dataset
+        \item 50 automated checks pass on local stand-ins for each API
+        \item Wiki regenerated from the code (\code{tools/build\_wiki.R})
+      \end{itemize}
+    \column{0.48\textwidth}
+      \alert{Open}
+      \begin{itemize}\small
+        \item First real run with API keys
+        \item Check default model names
+        \item Merge the branch into \code{main}; publish the wiki
+        \item Optional: Gemini Batch API, parallel rows
+      \end{itemize}
+  \end{columns}
+\end{frame}
+
+\end{document}

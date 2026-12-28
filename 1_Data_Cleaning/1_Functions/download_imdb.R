@@ -1,14 +1,14 @@
-# Download the IMDB 50K movie reviews dataset (Kaggle) into 0_Data/imdb_50k/.
+# Download the IMDB 50K movie reviews dataset (Kaggle) into 0_Data/0_Raw_Data/.
 #
-# Result: 0_Data/imdb_50k/IMDB Dataset.csv  (columns: review, sentiment)
+# Result: 0_Data/0_Raw_Data/imdb.csv  (columns: review, sentiment)
 #
 # Uses the Kaggle API. If Kaggle asks for credentials (HTTP 401/403), set them in
 # one of these ways (create a token at kaggle.com > Settings > API):
 #   - put kaggle.json in ~/.kaggle/  (contains "username" and "key")
-#   - or set KAGGLE_USERNAME and KAGGLE_KEY, e.g. in ~/.Renviron
+#   - or set KAGGLE_USERNAME and KAGGLE_KEY in config/api_keys.env (or ~/.Renviron)
 #   - or set KAGGLE_API_TOKEN to a Kaggle API token
 # If all else fails, download the zip manually from the dataset page and put
-# "IMDB Dataset.csv" in 0_Data/imdb_50k/.
+# "IMDB Dataset.csv" in 0_Data/0_Raw_Data/ as imdb.csv.
 #
 # Main function: download_imdb(overwrite = FALSE)
 
@@ -41,13 +41,13 @@ kaggle_handle <- function() {
 download_imdb <- function(overwrite = FALSE) {
   check_packages()
   message("\n== IMDB 50K movie reviews ==")
-  dest <- file.path(IMDB_DIR, IMDB_CSV_NAME)
+  dest <- IMDB_RAW_PATH
   if (file.exists(dest) && !overwrite) {
-    message("  [skip] ", IMDB_CSV_NAME, " already exists")
+    message("  [skip] ", basename(dest), " already exists")
     return(TRUE)
   }
 
-  zip <- file.path(IMDB_DIR, "imdb-dataset.zip")
+  zip <- file.path(RAW_DIR, "imdb-dataset.zip")
   handle <- kaggle_handle()
   if (!download_file(IMDB_KAGGLE_URL, zip, overwrite = TRUE, handle = handle)) {
     message("  Kaggle download failed. See the top of download_imdb.R for how to set\n",
@@ -56,8 +56,11 @@ download_imdb <- function(overwrite = FALSE) {
     return(FALSE)
   }
 
-  on.exit(unlink(zip))
-  files <- tryCatch(utils::unzip(zip, exdir = IMDB_DIR), error = function(e) character())
+  unzip_dir <- file.path(RAW_DIR, "imdb-unzip")
+  on.exit(unlink(c(zip, unzip_dir), recursive = TRUE))
+  files <- tryCatch(utils::unzip(zip, exdir = unzip_dir), error = function(e) character())
+  csv <- file.path(unzip_dir, IMDB_CSV_NAME)
+  if (file.exists(csv)) file.rename(csv, dest)
   if (!file.exists(dest)) {
     message("  [error] '", IMDB_CSV_NAME, "' not found in the downloaded archive (got: ",
             paste(basename(files), collapse = ", "), ")")

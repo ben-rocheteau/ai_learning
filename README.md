@@ -1,5 +1,44 @@
 # ai_learning
 
+The pipeline runs in two steps, on one dataset at a time (`imdb` or `amazon_<Category>`):
+
+1. **Dataset generation** (`1_Data_Cleaning/build_dataset.R`): download the raw data,
+   take a seeded sample, clean it, and have Gemini rewrite each review into a
+   `transformed_review` column. Saved as `0_Data/1_Clean_Data/{dataset}.arrow`.
+2. **AI prompting** (`2_AIPrompter/run_prompter.R`): send a priming prompt, then for each
+   row prompt 1 (review) and prompt 2 (rating) to Claude, ChatGPT or Gemini. Replies go to
+   `0_Data/2_Outputs/results_{run_id}.arrow`, settings and events to `0_Data/3_Logs/log_{run_id}.txt`.
+
+### Requirements
+
+R 4.1 or newer, plus three packages:
+
+```r
+install.packages(c("curl", "jsonlite", "arrow"))
+```
+
+### API keys
+
+Copy `config/api_keys.example.env` to `config/api_keys.env` (git-ignored) and fill in the
+keys you need. They are loaded automatically; keys already set in `~/.Renviron` also work.
+
+```
+ANTHROPIC_API_KEY=...
+OPENAI_API_KEY=...
+GEMINI_API_KEY=...
+KAGGLE_USERNAME=...
+KAGGLE_KEY=...
+```
+
+### Data folders (all git-ignored)
+
+```
+0_Data/0_Raw_Data/     imdb.csv, amazon_<Category>.jsonl.gz, amazon_<Category>_meta.jsonl.gz
+0_Data/1_Clean_Data/   {dataset}.arrow
+0_Data/2_Outputs/      results_{run_id}.arrow
+0_Data/3_Logs/         log_build_{dataset}.txt, log_{run_id}.txt
+```
+
 ## Data setup
 
 Datasets are **not** stored in git. They are downloaded locally into `0_Data/`,
@@ -7,16 +46,11 @@ which is listed in `.gitignore`.
 
 | Dataset | Source | Local path |
 |---|---|---|
-| Amazon Reviews 2023 | https://amazon-reviews-2023.github.io/ | `0_Data/amazon_reviews_2023/{reviews,meta}/*.jsonl.gz` |
-| IMDB 50K movie reviews | https://www.kaggle.com/datasets/lakshmi25npathi/imdb-dataset-of-50k-movie-reviews | `0_Data/imdb_50k/IMDB Dataset.csv` |
+| Amazon Reviews 2023 | https://amazon-reviews-2023.github.io/ | `0_Data/0_Raw_Data/amazon_<Category>.jsonl.gz` (+ `_meta`) |
+| IMDB 50K movie reviews | https://www.kaggle.com/datasets/lakshmi25npathi/imdb-dataset-of-50k-movie-reviews | `0_Data/0_Raw_Data/imdb.csv` |
 
-### Requirements
-
-R 4.1 or newer, plus two packages:
-
-```r
-install.packages(c("curl", "jsonlite"))
-```
+`build_dataset.R` downloads what it needs by itself, so `setup_data.R` is only needed
+to fetch several categories at once or browse their sizes.
 
 ### Running the setup
 
@@ -72,34 +106,119 @@ terminal (e.g. by another program) and no categories are given, only
 
 The IMDB dataset comes from the Kaggle API. If the download is refused, create
 an API token (Kaggle > Settings > API) and either put `kaggle.json` in
-`~/.kaggle/`, or set `KAGGLE_USERNAME` and `KAGGLE_KEY` (e.g. in `~/.Renviron`).
-You can also download the zip from the dataset page by hand and put
-`IMDB Dataset.csv` in `0_Data/imdb_50k/`.
+`~/.kaggle/`, or set `KAGGLE_USERNAME` and `KAGGLE_KEY` in `config/api_keys.env`.
+You can also download the zip from the dataset page by hand and save
+`IMDB Dataset.csv` as `0_Data/0_Raw_Data/imdb.csv`.
 
-### Loading the data
+## Step 1: build a clean dataset
 
-All helper functions live in `1_Data_Cleaning/1_Functions/`. To use them in your
-own scripts (working directory = repo root, e.g. with `ai_learning.Rproj` open):
+Open `1_Data_Cleaning/build_dataset.R`, set `DATASET`, and Source it. It:
+
+1. downloads the raw file if it is missing;
+2. takes a seeded random sample (`n_rows`, default 1,000, seed 42; see `config/datasets.R`);
+3. keeps and renames the useful columns (`review`, `rating`, ...), strips HTML, drops
+   empty or duplicate reviews;
+4. asks Gemini to paraphrase each review into `transformed_review`, 20 reviews per request
+   (`gemini-flash-lite-latest`, temperature 0, seed 42). A batch with a bad reply is split
+   and retried; if the quota runs out it stops, and re-running picks up where it stopped;
+5. saves `0_Data/1_Clean_Data/{dataset}.arrow`, with the settings stored in the file.
+
+Datasets are defined in `config/datasets.R` (which raw columns map to `review` and
+`rating`, sample size, seed). For IMDB, `rating` is the positive/negative sentiment.
 
 ```r
-for (f in list.files("1_Data_Cleaning/1_Functions", pattern = "\\.R$", full.names = TRUE)) source(f)
+data <- load_clean_data("amazon_All_Beauty")
+```
 
-reviews <- load_amazon_reviews("All_Beauty", n_max = 10000)
-meta    <- load_amazon_meta("All_Beauty")   # nested fields become list-columns
-imdb    <- load_imdb()
+## Step 2: prompt an LLM (`2_AIPrompter/`)
+
+Open `2_AIPrompter/run_prompter.R`, set the dataset, `RUN_ID`, model, mode and prompts,
+and Source it. Prompts refer to columns in square brackets:
+
+```r
+prompts <- prompter_prompts(
+  priming  = "You will read product reviews and give your opinion.",
+  prompt_1 = "The review is: [transformed_review]",
+  prompt_2 = "Our model thinks this is likely to have a [rating] rating. Do you agree?")
+
+provider <- llm_provider("claude", temperature = 0, seed = 42)   # or "chatgpt", "gemini", "mock"
+results  <- run_prompter(load_clean_data("amazon_All_Beauty"), prompts, provider,
+                         run_id = "amazon_beauty_claude_v1", mode = "single")
+
+one <- prompt_one(list(transformed_review = "Great value.", rating = 5), prompts, provider)
+```
+
+- **Modes:** `single` gives each row its own conversation (priming, prompt 1, prompt 2);
+  the priming reply is fetched once and reused. `batch` keeps one conversation across
+  all rows, so each request resends the whole history: cost grows quickly with the number
+  of rows, and the oldest rows are dropped if the model's limit is reached.
+- **Run ID and resuming:** results are saved after every row. Running again with the same
+  `run_id` skips finished rows (in batch mode it rebuilds the history). Changing the model
+  or prompts under the same `run_id` is refused; use a new `run_id`, or `resume = FALSE`
+  to start over (the old files are kept with an `_old_` suffix).
+- **Seeds:** ChatGPT and Gemini accept a seed (best effort on ChatGPT); Claude's API has
+  none, so use `temperature = 0` there. The seed used is logged either way.
+- **Robust to limits:** cut-off replies are continued, rate limits and server errors are
+  retried, and running out of credits or a bad key stops the run cleanly.
+- **Output:** `results_{run_id}.arrow` with both responses, status, errors, tokens, model
+  and time; `read_results(run_id)` loads it, `write_results()` exports `.csv`, `.txt`
+  transcripts, `.rds` or `.parquet`.
+
+Default models are set in `2_AIPrompter/1_Functions/config.R`; check them against
+each provider's current model list.
+
+## Documentation
+
+Detailed docs (code structure, dependencies, one page per script and function) are in
+[`wiki/`](wiki/Home.md), formatted for the GitHub wiki.
+
+Function, file and index pages are generated from the code: after changing a function, update its
+entry in `tools/wiki_content.R` and run `Rscript tools/build_wiki.R` (it warns about functions or
+arguments that aren't documented). `Home`, `Configuration` and the `Script-*` pages are written by hand.
+
+To publish or update the wiki:
+
+1. Once only: on GitHub, open the repo's **Wiki** tab and create any first page
+   (this creates the wiki).
+2. Copy the pages over and push:
+
+```bash
+git clone https://github.com/ben-rocheteau/ai_learning.wiki.git ../ai_learning.wiki
+```
+
+```bash
+cp wiki/*.md ../ai_learning.wiki/ && cd ../ai_learning.wiki && git add -A && git commit -m "Update wiki" && git push
 ```
 
 ## Layout
 
 ```
 ai_learning.Rproj               # RStudio project (sets working directory to the repo)
-0_Data/                         # local datasets (git-ignored, created by setup_data.R)
+config/
+  datasets.R                    # dataset definitions: columns, sample size, seed
+  api_keys.example.env          # template; copy to api_keys.env (git-ignored)
+0_Data/                         # local data (git-ignored), see "Data folders"
 1_Data_Cleaning/
-  setup_data.R                  # entry point: downloads everything
-  1_Functions/                  # helper functions, loaded by setup_data.R
+  build_dataset.R               # step 1 entry point: raw -> clean .arrow
+  setup_data.R                  # optional: bulk downloads with the interactive menu
+  1_Functions/
     config.R                    # paths, URLs, category list
     download_amazon_reviews.R   # Amazon Reviews 2023 downloader + interactive menu
     download_imdb.R             # IMDB 50K downloader (Kaggle)
-    load_data.R                 # loaders into data frames
+    load_data.R                 # raw / clean loaders, seeded sampling
+    clean_data.R                # cleaning, Gemini rewrite, build_dataset()
     utils.R                     # download, size lookup, prompt and argument helpers
+2_AIPrompter/
+  run_prompter.R                # step 2 entry point
+  1_Functions/
+    config.R                    # folders, default models, key loading, retry settings
+    providers.R                 # Claude / ChatGPT / Gemini / mock adapters, error types
+    llm_call.R                  # one LLM call with retries and continuation
+    prompter.R                  # run_prompter(), prompt_one(), prompter_prompts()
+    output.R                    # .arrow read/write, logs, write_results()
+docs/slides/                    # overview slides (Beamer)
+tools/
+  build_wiki.R                  # regenerates the wiki function pages
+  wiki_content.R                # hand-written descriptions used by build_wiki.R
+wiki/                           # GitHub wiki pages (see Documentation)
 ```

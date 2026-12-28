@@ -1,0 +1,167 @@
+# ai_learning
+
+Learning project for working with text review data and LLM APIs in R. The code runs in two
+steps, on one dataset at a time:
+
+1. **Dataset generation** ([build_dataset.R](Script-build_dataset)): download a raw dataset, take a
+   seeded sample, clean it, and have Gemini rewrite every review into a `transformed_review` column.
+2. **AI prompting** ([run_prompter.R](Script-run_prompter)): send a priming prompt, then for each
+   row a prompt about the review and a prompt about its rating, to Claude, ChatGPT or Gemini, and
+   save every reply.
+
+## Datasets
+
+| Dataset | Source | Name in the code |
+|---|---|---|
+| Amazon Reviews 2023 | [amazon-reviews-2023.github.io](https://amazon-reviews-2023.github.io/) (McAuley Lab, UCSD) | `amazon_<Category>`, e.g. `amazon_All_Beauty` |
+| IMDB 50K movie reviews | [Kaggle](https://www.kaggle.com/datasets/lakshmi25npathi/imdb-dataset-of-50k-movie-reviews) | `imdb` |
+
+The data is **not** in git: everything under `0_Data/` is git-ignored and created locally. Which
+columns are kept, the sample size and the seed for each dataset are set in
+[`config/datasets.R`](Configuration#datasets). IMDB has no star rating, so its `rating` is the
+positive/negative sentiment.
+
+## Quick start
+
+```r
+install.packages(c("curl", "jsonlite", "arrow"))
+```
+
+1. Copy `config/api_keys.example.env` to `config/api_keys.env` and fill in your keys
+   (see [Configuration](Configuration#api-keys)).
+2. In RStudio, open `ai_learning.Rproj`.
+3. Open `1_Data_Cleaning/build_dataset.R`, choose `DATASET`, and click **Source**.
+4. Open `2_AIPrompter/run_prompter.R`, set the same dataset, a `RUN_ID`, the model and the prompts,
+   and click **Source**.
+
+Both scripts can first be tried for free with the offline `mock` model. From a terminal:
+
+```bash
+Rscript 1_Data_Cleaning/build_dataset.R
+```
+
+```bash
+Rscript 2_AIPrompter/run_prompter.R
+```
+
+## Code base structure
+
+```
+ai_learning/
+├── ai_learning.Rproj               RStudio project (sets the working directory to the repo)
+├── README.md
+├── config/
+│   ├── datasets.R                  dataset definitions: columns, sample size, seed
+│   ├── api_keys.example.env        template for your API keys
+│   └── api_keys.env                your keys (git-ignored, you create it)
+├── 0_Data/                         local data (git-ignored)
+│   ├── 0_Raw_Data/                 imdb.csv, amazon_<Category>.jsonl.gz (+ _meta)
+│   ├── 1_Clean_Data/               {dataset}.arrow
+│   ├── 2_Outputs/                  results_{run_id}.arrow
+│   └── 3_Logs/                     log_build_{dataset}.txt, log_{run_id}.txt
+├── 1_Data_Cleaning/
+│   ├── build_dataset.R             step 1 entry point
+│   ├── setup_data.R                optional bulk downloads with the interactive menu
+│   └── 1_Functions/                helper functions (nothing runs when they are loaded)
+│       ├── config.R                paths, URLs, category list
+│       ├── utils.R                 downloads, size lookups, prompts, argument parsing
+│       ├── download_amazon_reviews.R   Amazon downloader + interactive menu
+│       ├── download_imdb.R         IMDB downloader (Kaggle)
+│       ├── load_data.R             raw and clean loaders, seeded sampling
+│       └── clean_data.R            cleaning, LLM rewrite, build_dataset()
+├── 2_AIPrompter/
+│   ├── run_prompter.R              step 2 entry point
+│   └── 1_Functions/
+│       ├── config.R                folders, default models, key loading, retry settings
+│       ├── providers.R             Claude / ChatGPT / Gemini / mock adapters
+│       ├── llm_call.R              one LLM call with retries and continuation
+│       ├── prompter.R              run_prompter(), prompt_one(), prompter_prompts()
+│       └── output.R                .arrow files, results, exports, logs
+├── docs/slides/                    overview slides (Beamer)
+├── tools/                          wiki generator
+└── wiki/                           source of these wiki pages
+```
+
+| File | Purpose |
+|---|---|
+| [build_dataset.R](Script-build_dataset) | Step 1: builds one clean dataset. |
+| [run_prompter.R](Script-run_prompter) | Step 2: runs the prompts over a clean dataset. |
+| [setup_data.R](Script-setup_data) | Optional: downloads several raw datasets at once. |
+| [Data cleaning `config.R`](File-config) | Paths, URLs and dataset settings for step 1. |
+| [utils.R](File-utils) | Package checks, downloads, size lookups, prompts and command-line parsing. |
+| [download_amazon_reviews.R](File-download_amazon_reviews) | Amazon Reviews 2023 downloads and the interactive menu. |
+| [download_imdb.R](File-download_imdb) | IMDB 50K download from Kaggle. |
+| [load_data.R](File-load_data) | Raw and clean loaders, seeded sampling. |
+| [clean_data.R](File-clean_data) | Cleaning, the LLM rewrite, and [`build_dataset`](build_dataset). |
+| [Prompter `config.R`](File-config-prompter) | Output folders, default models, API keys, retry limits. |
+| [providers.R](File-providers) | One adapter per API: requests, replies, error types. |
+| [llm_call.R](File-llm_call) | Sends one request with retries and continues cut-off replies. |
+| [prompter.R](File-prompter) | The prompting workflow, in single or batch mode. |
+| [output.R](File-output) | `.arrow` files, results, exports and logs. |
+
+## How it fits together
+
+```mermaid
+flowchart LR
+    subgraph S1[Step 1: build_dataset.R]
+      R[(0_Raw_Data)] --> SM[seeded sample<br/>load_raw_dataset]
+      SM --> CL[clean_reviews]
+      CL --> RW[rewrite_reviews<br/>Gemini, 20 reviews per request]
+      RW --> C[(1_Clean_Data/<br/>dataset.arrow)]
+    end
+    subgraph S2[Step 2: run_prompter.R]
+      C --> RP[run_prompter]
+      RP --> P0[priming] --> P1["prompt 1 [transformed_review]"] --> P2["prompt 2 [rating]"]
+      P2 -->|next row| P1
+      RP --> O[(2_Outputs/<br/>results_run_id.arrow)]
+      RP --> L[(3_Logs/<br/>log_run_id.txt)]
+    end
+    DL[download_amazon<br/>download_imdb] --> R
+    API{{Claude · ChatGPT · Gemini}} -.- RW
+    API -.- RP
+```
+
+1. [`build_dataset`](build_dataset) downloads the raw file if needed, samples and cleans it, has the
+   model rewrite each review, and saves `0_Data/1_Clean_Data/{dataset}.arrow` with its settings stored
+   inside.
+2. [`run_prompter`](run_prompter) reads that file with [`load_clean_data`](load_clean_data), fills the
+   `[column]` placeholders in your prompts for each row, sends them with [`llm_chat`](llm_chat), and
+   saves the replies after every row.
+3. Both steps can be stopped and restarted: a rerun with the same settings only does what is left.
+
+## Robustness
+
+| Problem | What happens |
+|---|---|
+| Reply cut off by `max_tokens` | The model is asked to continue and the parts are joined. |
+| Rate limit, overload, server error | Retried, waiting as long as the server asks. |
+| Out of credits or quota, bad API key, unknown model | The run stops cleanly; rerun later to continue. |
+| Conversation too long (batch mode) | The oldest rows are dropped from the history. |
+| Rewrite reply missing ids or not valid JSON | The batch is split in half and retried. |
+| Crash or Ctrl+C | Finished rows are already saved; files are written safely (temporary file, then rename). |
+
+## Reproducibility
+
+- Samples are seeded (`config/datasets.R`), and the same seed always picks the same rows.
+- Gemini accepts a seed, and ChatGPT accepts one on a best-effort basis. Claude's API has no seed, so use
+  `temperature = 0` there. Even with a seed, LLM replies are not guaranteed to be identical.
+- The settings of every build and run (model, prompts, seed, temperature, date) are written to the
+  log and stored in the `.arrow` file.
+
+## Dependencies
+
+| Dependency | Needed for | Required |
+|---|---|---|
+| R ≥ 4.1 | everything | yes |
+| [`curl`](https://cran.r-project.org/package=curl) | downloads and API requests | yes |
+| [`jsonlite`](https://cran.r-project.org/package=jsonlite) | Amazon JSON Lines, API requests and replies | yes |
+| [`arrow`](https://cran.r-project.org/package=arrow) | `.arrow` clean datasets and results | yes |
+| [`rstudioapi`](https://cran.r-project.org/package=rstudioapi) | finding the repo when running a script line by line in RStudio | optional |
+| API key for Gemini | rewriting reviews in step 1 | for step 1 |
+| API key for Claude, ChatGPT or Gemini | step 2 | for step 2 |
+| Network access to `mcauleylab.ucsd.edu` / `www.kaggle.com` | raw data downloads | for downloading |
+
+## More
+
+- [Configuration](Configuration): API keys, dataset definitions, models and environment variables.
+- [All functions](Functions): every function, grouped by file.

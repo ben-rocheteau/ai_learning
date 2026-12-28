@@ -1,8 +1,8 @@
 # Amazon Reviews 2023 (McAuley Lab): download functions and interactive menu.
 #
-# Files go to 0_Data/amazon_reviews_2023/ as gzipped JSON Lines:
-#   reviews/<Category>.jsonl.gz       user reviews
-#   meta/meta_<Category>.jsonl.gz     item metadata (title, price, ...)
+# Files go to 0_Data/0_Raw_Data/ as gzipped JSON Lines:
+#   amazon_<Category>.jsonl.gz        user reviews
+#   amazon_<Category>_meta.jsonl.gz   item metadata (title, price, ...)
 #
 # Main functions:
 #   download_amazon_interactive()                        menu with sizes + what you have
@@ -65,7 +65,7 @@ print_status_table <- function(status) {
                 cell(cats[i], "reviews"), cell(cats[i], "meta")))
   }
   on_disk <- sum(file.size(status$path[status$have]))
-  cat(sprintf("\n  [have] = already in %s  (total on disk: %s)\n", AMAZON_DIR, human_size(on_disk)))
+  cat(sprintf("\n  [have] = already in %s  (total on disk: %s)\n", RAW_DIR, human_size(on_disk)))
   cat("  Sizes are compressed (.jsonl.gz) download sizes; '?' = server did not report one.\n")
 }
 
