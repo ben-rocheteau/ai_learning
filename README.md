@@ -6,7 +6,7 @@ The pipeline runs in two steps, on one dataset at a time (`imdb` or `amazon_<Cat
    take a seeded sample, clean it, and have Gemini rewrite each review into a
    `transformed_review` column. Saved as `0_Data/1_Clean_Data/{dataset}.arrow`.
 2. **AI prompting** (`2_AIPrompter/run_prompter.R`): send a priming prompt, then for each
-   row prompt 1 (review) and prompt 2 (rating) to Claude, ChatGPT or Gemini. Replies go to
+   row prompt 1 (review) and prompt 2 (rating) to Claude, ChatGPT, Gemini or Meta (Muse Spark, or Llama via OpenRouter). Replies go to
    `0_Data/2_Outputs/results_{run_id}.arrow`, settings and events to `0_Data/3_Logs/log_{run_id}.txt`.
 
 ### Requirements
@@ -26,6 +26,8 @@ keys you need. They are loaded automatically; keys already set in `~/.Renviron` 
 ANTHROPIC_API_KEY=...
 OPENAI_API_KEY=...
 GEMINI_API_KEY=...
+META_API_KEY=...
+OPENROUTER_API_KEY=...
 KAGGLE_USERNAME=...
 KAGGLE_KEY=...
 ```
@@ -141,7 +143,7 @@ prompts <- prompter_prompts(
   prompt_1 = "The review is: [transformed_review]",
   prompt_2 = "Our model thinks this is likely to have a [rating] rating. Do you agree?")
 
-provider <- llm_provider("claude", temperature = 0, seed = 42)   # or "chatgpt", "gemini", "mock"
+provider <- llm_provider("claude", seed = 42)   # or "chatgpt", "gemini", "meta", "llama", "mock"
 results  <- run_prompter(load_clean_data("amazon_All_Beauty"), prompts, provider,
                          run_id = "amazon_beauty_claude_v1", mode = "single")
 
@@ -156,8 +158,15 @@ one <- prompt_one(list(transformed_review = "Great value.", rating = 5), prompts
   `run_id` skips finished rows (in batch mode it rebuilds the history). Changing the model
   or prompts under the same `run_id` is refused; use a new `run_id`, or `resume = FALSE`
   to start over (the old files are kept with an `_old_` suffix).
-- **Seeds:** ChatGPT and Gemini accept a seed (best effort on ChatGPT); Claude's API has
-  none, so use `temperature = 0` there. The seed used is logged either way.
+- **Providers:** `claude`, `chatgpt` and `gemini` use each company's own API. `meta` is
+  Meta's own API (Muse Spark models); `llama` is Meta's open Llama models through
+  OpenRouter. Any other OpenAI-compatible server works with `base_url =`, e.g. Llama on
+  your own computer with Ollama (see `llm_provider()` in `providers.R`).
+- **Settings:** leave `temperature` unset: current Claude models and some OpenAI models
+  reject it. Replies may be up to `max_tokens = 4096` tokens, which includes the model's
+  hidden thinking.
+- **Seeds:** ChatGPT, Gemini and OpenRouter accept a seed (best effort); Claude's and
+  Meta's APIs have none. The seed used is logged either way.
 - **Robust to limits:** cut-off replies are continued, rate limits and server errors are
   retried, and running out of credits or a bad key stops the run cleanly.
 - **Output:** `results_{run_id}.arrow` with both responses, status, errors, tokens, model
@@ -203,7 +212,7 @@ config/
   run_prompter.R                # step 2 entry point
   1_Functions/
     config.R                    # folders, default models, key loading, retry settings
-    providers.R                 # Claude / ChatGPT / Gemini / mock adapters, error types
+    providers.R                 # Claude / OpenAI-format / Gemini / mock adapters, error types
     llm_call.R                  # one LLM call with retries and continuation
     prompter.R                  # run_prompter(), prompt_one(), prompter_prompts()
     output.R                    # .arrow read/write, logs, write_results()

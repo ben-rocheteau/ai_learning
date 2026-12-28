@@ -1,6 +1,6 @@
 # `print.llm_provider`
 
-**Internal helper** · defined in [providers.R](File-providers) ([`2_AIPrompter/1_Functions/providers.R`](https://github.com/ben-rocheteau/ai_learning/blob/main/2_AIPrompter/1_Functions/providers.R#L47))
+**Internal helper** · defined in [providers.R](File-providers) ([`2_AIPrompter/1_Functions/providers.R`](https://github.com/ben-rocheteau/ai_learning/blob/main/2_AIPrompter/1_Functions/providers.R#L59))
 
 Prints a provider on one line, without the API key.
 
@@ -29,7 +29,7 @@ Notes when a seed is set for an API that doesn't support one.
 
 ```r
 llm_provider("mock", seed = 1)
-#> <llm_provider> mock, model mock, max_tokens 1024, seed 1
+#> <llm_provider> mock, model mock, max_tokens 4096, seed 1
 ```
 
 ## Related

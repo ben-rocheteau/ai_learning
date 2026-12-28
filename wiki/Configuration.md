@@ -12,6 +12,8 @@ file is git-ignored, so your keys never reach GitHub.
 ANTHROPIC_API_KEY=...
 OPENAI_API_KEY=...
 GEMINI_API_KEY=...
+META_API_KEY=...
+OPENROUTER_API_KEY=...
 KAGGLE_USERNAME=...
 KAGGLE_KEY=...
 ```
@@ -21,6 +23,8 @@ KAGGLE_KEY=...
 | `GEMINI_API_KEY` | step 1 rewrite; step 2 with Gemini | [Google AI Studio](https://aistudio.google.com/apikey) |
 | `ANTHROPIC_API_KEY` | step 2 with Claude | [Claude Console](https://console.anthropic.com/) |
 | `OPENAI_API_KEY` | step 2 with ChatGPT | [OpenAI platform](https://platform.openai.com/api-keys) |
+| `META_API_KEY` | step 2 with Meta's Muse Spark (`MODEL_API_KEY` also works) | [Meta Model API](https://ai.developer.meta.com/docs/) |
+| `OPENROUTER_API_KEY` | step 2 with Llama | [OpenRouter](https://openrouter.ai/settings/keys) |
 | `KAGGLE_USERNAME`, `KAGGLE_KEY` | IMDB download, if Kaggle asks you to log in | Kaggle > Settings > API |
 
 The scripts load the file automatically (in the prompter's [`config.R`](File-config-prompter)).
@@ -73,9 +77,11 @@ In `2_AIPrompter/1_Functions/config.R` ([page](File-config-prompter)):
 
 | Setting | Default | Meaning |
 |---|---|---|
-| `AP_PROVIDERS$claude$model` | `claude-sonnet-5-5` | used when `llm_provider("claude")` has no `model` |
-| `AP_PROVIDERS$chatgpt$model` | `gpt-5-mini` | same for ChatGPT |
+| `AP_PROVIDERS$claude$model` | `claude-sonnet-5-6` | used when `llm_provider("claude")` has no `model` (cheaper: `claude-haiku-5-5`) |
+| `AP_PROVIDERS$chatgpt$model` | `gpt-6.1-terra` | same for ChatGPT |
 | `AP_PROVIDERS$gemini$model` | `gemini-flash-latest` | same for Gemini (step 1 uses `gemini-flash-lite-latest`, set in `build_dataset.R`) |
+| `AP_PROVIDERS$meta$model` | `muse-spark-1.1` | same for Meta's API, at `api.meta.ai` |
+| `AP_PROVIDERS$llama$model` | `meta-llama/llama-3.3-70b-instruct` | same for Llama, through OpenRouter |
 | `AP_MAX_RETRIES` | `5` | retries for rate limits, overload and network errors |
 | `AP_MAX_WAIT_SECONDS` | `120` | longest single wait between retries |
 | `AP_TIMEOUT_SECONDS` | `300` | time limit per request |

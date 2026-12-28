@@ -434,16 +434,18 @@ Settings and results are logged to `0_Data/3_Logs/log_build_{dataset}.txt`. If t
 FUNCTIONS[["llm_provider"]] <- list(
   internal = FALSE,
   summary = r"-(Chooses the API, model and reply settings used for every request.)-",
-  args = c(name = r"-(`"claude"`, `"chatgpt"` or `"gemini"` (also `"anthropic"`, `"openai"`, `"google"`), or `"mock"` for a free offline dry run.)-",
+  args = c(name = r"-(`"claude"`, `"chatgpt"`, `"gemini"`, `"meta"` (Meta's Muse Spark models) or `"llama"` (Llama through OpenRouter); also `"anthropic"`, `"openai"`, `"google"`, `"muse"`, `"openrouter"`. `"mock"` is a free offline dry run.)-",
            model = r"-(Model ID; `NULL` uses the default in `2_AIPrompter/1_Functions/config.R`.)-",
-           api_key = r"-(`NULL` (default) reads it from `config/api_keys.env` or the environment (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY`).)-",
-           max_tokens = r"-(Maximum length of each reply, in tokens.)-",
-           temperature = r"-(`NULL` uses the provider's default; `0` gives the most repeatable replies. Some OpenAI models only accept the default.)-",
-           seed = r"-(Integer sent with every request where the API supports it (Gemini, and OpenAI on a best-effort basis). Claude's API has no seed, so it is ignored there.)-",
-           base_url = r"-(`NULL` uses the official API. Set it for a proxy or an OpenAI-compatible server, e.g. Ollama with `name = "chatgpt"`.)-"),
+           api_key = r"-(`NULL` (default) reads it from `config/api_keys.env` or the environment (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY`, `META_API_KEY`, `OPENROUTER_API_KEY`).)-",
+           max_tokens = r"-(Maximum length of each reply, in tokens. Current models think before answering and that counts too, so the default is a generous 4096.)-",
+           temperature = r"-(`NULL` (default) uses the provider's default. Leave it unset for current Claude models and some OpenAI models, which reject any other value; setting it for Claude gives a warning.)-",
+           seed = r"-(Integer sent with every request where the API supports it (Gemini, OpenAI and OpenRouter, all on a best-effort basis). Claude's and Meta's APIs have no seed, so it is ignored there.)-",
+           base_url = r"-(`NULL` uses the official API. Set it for a proxy or another OpenAI-compatible server, e.g. Llama on your own computer with Ollama: `llm_provider("llama", model = "llama3.3", base_url = "http://localhost:11434/v1", api_key = "ollama")`.)-"),
   value = r"-(An object of class `llm_provider`; printing it shows the provider, model and settings.)-",
-  details = r"-(Stops if the name is unknown or no API key is found; the message says where to put the key.)-",
-  example = r"-(claude <- llm_provider("claude", temperature = 0, max_tokens = 1024)
+  details = r"-(Stops if the name is unknown or no API key is found; the message says where to put the key. Each provider's API format, default model, key name and address are set in `AP_PROVIDERS` in `2_AIPrompter/1_Functions/config.R`; `meta` and `llama` use OpenAI's request format.)-",
+  example = r"-(claude <- llm_provider("claude", model = "claude-haiku-5-5")
+meta   <- llm_provider("meta")
+llama  <- llm_provider("llama", seed = 42)
 gemini <- llm_provider("gemini", model = "gemini-flash-lite-latest", temperature = 0, seed = 42)
 dry    <- llm_provider("mock"))-"
 )
@@ -455,7 +457,7 @@ FUNCTIONS[["print.llm_provider"]] <- list(
   value = r"-(`x`, invisibly.)-",
   details = r"-(Notes when a seed is set for an API that doesn't support one.)-",
   example = r"-(llm_provider("mock", seed = 1)
-#> <llm_provider> mock, model mock, max_tokens 1024, seed 1)-"
+#> <llm_provider> mock, model mock, max_tokens 4096, seed 1)-"
 )
 
 FUNCTIONS[[".ap_compact"]] <- list(
@@ -742,7 +744,7 @@ Results are saved after every row, with the settings and priming reply stored in
 
 Running out of credits or quota, a bad key or an unknown model stops the run, with the reason in the log. Other failures mark the row as `error` and move on.)-",
   example = r"-(results <- run_prompter(load_clean_data("amazon_All_Beauty"), prompts,
-                        llm_provider("claude", temperature = 0),
+                        llm_provider("claude", seed = 42),
                         run_id = "amazon_beauty_claude_v1", mode = "single"))-"
 )
 

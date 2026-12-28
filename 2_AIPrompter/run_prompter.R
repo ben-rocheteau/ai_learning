@@ -42,9 +42,16 @@ RUN_ID  <- "amazon_beauty_claude_v1"     # names the results and log files; reus
 MODE    <- "single"                      # "single": no history between rows
                                          # "batch":  one conversation through all rows
 
-# "mock" is a free offline dry run. Claude ignores the seed (its API has none).
-PROVIDER <- llm_provider("claude", temperature = 0, seed = 42, max_tokens = 1024)
-# PROVIDER <- llm_provider("chatgpt", seed = 42)
+# Leave temperature unset: current Claude models (and some OpenAI ones) reject it.
+# max_tokens includes the model's hidden "thinking", so keep it generous.
+# The seed is ignored by Claude and Meta (their APIs have none).
+# "mock" is a free offline dry run.
+PROVIDER <- llm_provider("claude", seed = 42, max_tokens = 4096)
+# PROVIDER <- llm_provider("claude", model = "claude-haiku-5-5", seed = 42, max_tokens = 4096)
+# PROVIDER <- llm_provider("chatgpt", seed = 42, max_tokens = 4096)
+# PROVIDER <- llm_provider("gemini", seed = 42, max_tokens = 4096)
+# PROVIDER <- llm_provider("meta", max_tokens = 4096)              # Meta's Muse Spark
+# PROVIDER <- llm_provider("llama", seed = 42, max_tokens = 4096)  # Llama 3.3 via OpenRouter
 # PROVIDER <- llm_provider("mock")
 
 # [column] is replaced by that column's value for the row, e.g. [review], [rating],

@@ -1,6 +1,6 @@
 # `.ap_build_request`
 
-**Internal helper** · defined in [providers.R](File-providers) ([`2_AIPrompter/1_Functions/providers.R`](https://github.com/ben-rocheteau/ai_learning/blob/main/2_AIPrompter/1_Functions/providers.R#L64))
+**Internal helper** · defined in [providers.R](File-providers) ([`2_AIPrompter/1_Functions/providers.R`](https://github.com/ben-rocheteau/ai_learning/blob/main/2_AIPrompter/1_Functions/providers.R#L76))
 
 Builds the URL, headers and JSON body of one request in the chosen provider's format.
 
@@ -40,5 +40,5 @@ req$url
 
 ## Related
 
-- **Calls:** [`.ap_compact`](ap_compact)
+- **Calls:** [`.ap_compact`](ap_compact), [`%||%`](null-default-operator)
 - **Called by:** [`.ap_request`](ap_request)

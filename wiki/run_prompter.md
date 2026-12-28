@@ -65,7 +65,7 @@ Running out of credits or quota, a bad key or an unknown model stops the run, wi
 
 ```r
 results <- run_prompter(load_clean_data("amazon_All_Beauty"), prompts,
-                        llm_provider("claude", temperature = 0),
+                        llm_provider("claude", seed = 42),
                         run_id = "amazon_beauty_claude_v1", mode = "single")
 ```
 
