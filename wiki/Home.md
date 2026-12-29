@@ -23,9 +23,8 @@ positive/negative sentiment.
 
 ## Quick start
 
-```r
-install.packages(c("curl", "jsonlite", "arrow"))
-```
+The scripts install the R packages they need (`curl`, `jsonlite`, `arrow`) the first time they run,
+using `config/install_packages.R`.
 
 1. Copy `config/api_keys.example.env` to `config/api_keys.env` and fill in your keys
    (see [Configuration](Configuration#api-keys)).
@@ -52,6 +51,7 @@ ai_learning/
 ├── README.md
 ├── config/
 │   ├── datasets.R                  dataset definitions: columns, sample size, seed
+│   ├── install_packages.R          installs missing R packages; run by the main scripts
 │   ├── api_keys.example.env        template for your API keys
 │   └── api_keys.env                your keys (git-ignored, you create it)
 ├── 0_Data/                         local data (git-ignored)
