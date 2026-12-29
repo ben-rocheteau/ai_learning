@@ -35,6 +35,40 @@ local({
 })
 
 # ---------------------------------------------------------------------------
+# Your settings: config/settings.R (git-ignored), made from config/settings.example.R
+# ---------------------------------------------------------------------------
+AP_SETTINGS_FILE <- file.path(AP_REPO_ROOT, "config", "settings.R")
+AP_SETTINGS_TEMPLATE <- file.path(AP_REPO_ROOT, "config", "settings.example.R")
+
+# Load the settings into `env` (the calling script, by default). Which file:
+#   1. a path given after the script name: Rscript run_prompter.R config/settings_x.R
+#   2. the AI_LEARNING_SETTINGS environment variable
+#   3. config/settings.R, created from the template the first time
+# The template is loaded first, so a setting missing from your file keeps its
+# template value. Relative paths are read from the repo folder.
+load_settings <- function(env = parent.frame(), file = NULL) {
+  args <- commandArgs(trailingOnly = TRUE)
+  file <- file %||% c(grep("\\.R$", args, value = TRUE, ignore.case = TRUE),
+                      Sys.getenv("AI_LEARNING_SETTINGS"))[1]
+  if (is.na(file) || !nzchar(file)) {
+    file <- AP_SETTINGS_FILE
+    if (!file.exists(file)) {
+      file.copy(AP_SETTINGS_TEMPLATE, file)
+      message("Created config/settings.R from the template. Change your settings there;\n",
+              "git ignores it, so it never reaches GitHub.")
+    }
+  } else if (!file.exists(file) && file.exists(file.path(AP_REPO_ROOT, file))) {
+    file <- file.path(AP_REPO_ROOT, file)
+  }
+  if (!file.exists(file)) stop("Settings file not found: ", file, call. = FALSE)
+
+  sys.source(AP_SETTINGS_TEMPLATE, envir = env)
+  sys.source(file, envir = env)
+  message("Settings: ", normalizePath(file, winslash = "/"))
+  invisible(normalizePath(file, winslash = "/"))
+}
+
+# ---------------------------------------------------------------------------
 # Providers
 # ---------------------------------------------------------------------------
 # Default models change often: check each provider's model list and edit here,

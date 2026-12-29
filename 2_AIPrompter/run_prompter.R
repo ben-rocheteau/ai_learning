@@ -4,8 +4,11 @@
 #   Results: 0_Data/2_Outputs/results_{RUN_ID}.arrow
 #   Log:     0_Data/3_Logs/log_{RUN_ID}.txt  (date, model, prompts, seed, ...)
 #
-# Edit the settings below, then click "Source" in RStudio, or run:
+# Don't edit this file. Your settings (dataset, run ID, model, prompts) are in
+# config/settings.R, which git ignores; it is created from config/settings.example.R
+# the first time you run this. Then click "Source" in RStudio, or run:
 #   Rscript 2_AIPrompter/run_prompter.R
+#   Rscript 2_AIPrompter/run_prompter.R config/settings_haiku.R   # another settings file
 # API keys: config/api_keys.env (copy config/api_keys.example.env)
 #
 # If it stops (out of credits, rate limits, Ctrl+C), run it again with the same
@@ -37,41 +40,16 @@ local({
        ").\nOpen ai_learning.Rproj in RStudio, or setwd() to the repo folder.", call. = FALSE)
 })
 
-# ---- Settings ------------------------------------------------------------------
-DATASET <- "amazon_All_Beauty"           # made by 1_Data_Cleaning/build_dataset.R
-RUN_ID  <- "amazon_beauty_claude_v1"     # names the results and log files; reuse it to resume
-MODE    <- "single"                      # "single": no history between rows
-                                         # "batch":  one conversation through all rows
-
-# Leave temperature unset: current Claude models (and some OpenAI ones) reject it.
-# max_tokens includes the model's hidden "thinking", so keep it generous.
-# The seed is ignored by Claude and Meta (their APIs have none).
-# "mock" is a free offline dry run.
-PROVIDER <- llm_provider("claude", seed = 42, max_tokens = 4096)
-# PROVIDER <- llm_provider("claude", model = "claude-haiku-5-5", seed = 42, max_tokens = 4096)
-# PROVIDER <- llm_provider("chatgpt", seed = 42, max_tokens = 4096)
-# PROVIDER <- llm_provider("gemini", seed = 42, max_tokens = 4096)
-# PROVIDER <- llm_provider("meta", max_tokens = 4096)              # Meta's Muse Spark
-# PROVIDER <- llm_provider("llama", seed = 42, max_tokens = 4096)  # Llama 3.3 via OpenRouter
-# PROVIDER <- llm_provider("mock")
-
-# [column] is replaced by that column's value for the row, e.g. [review], [rating],
-# [transformed_review], [title].
-PROMPTS <- prompter_prompts(
-  priming  = paste("You will read product reviews one at a time and answer questions about them.",
-                   "Be concise."),
-  prompt_1 = "The review is: [transformed_review]\nSummarise it in one sentence.",
-  prompt_2 = "Our model thinks this is likely to have a [rating] rating. Do you agree? Answer yes or no, then explain in one sentence."
-)
+# ---- Settings: config/settings.R ----------------------------------------------
+load_settings()
 
 # ---- Run -----------------------------------------------------------------------
 data <- load_clean_data(DATASET)
-# data <- head(data, 20)                 # try a few rows first
+if (!is.null(MAX_ROWS)) data <- head(data, MAX_ROWS)
 
-results <- run_prompter(data, PROMPTS, PROVIDER, run_id = RUN_ID, mode = MODE, dataset = DATASET)
+results <- run_prompter(data, PROMPTS, PROVIDER, run_id = RUN_ID, mode = MODE, dataset = DATASET,
+                        delay = DELAY, extract = EXTRACT)
 
-# One observation, nothing saved:
-# one <- prompt_one(list(transformed_review = "Great value.", rating = 5), PROMPTS, PROVIDER)
-
-# Other formats: .csv, .txt (readable transcript), .rds, .parquet
-# write_results(results, file.path(AP_OUTPUT_DIR, paste0("results_", RUN_ID, ".txt")))
+# To look at the results:  View(results)
+# Saved in 0_Data/2_Outputs/results_<RUN_ID>.arrow; read them again with read_results(RUN_ID).
+# Other formats: write_results(results, "0_Data/2_Outputs/my_results.csv")   # or .txt transcript

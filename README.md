@@ -114,42 +114,72 @@ an API token (Kaggle > Settings > API) and either put `kaggle.json` in
 You can also download the zip from the dataset page by hand and save
 `IMDB Dataset.csv` as `0_Data/0_Raw_Data/imdb.csv`.
 
+## Your settings: `config/settings.R`
+
+You never need to edit the code. Everything you choose (dataset, sample size, model,
+prompts, run ID) is in `config/settings.R`, which git ignores, so your settings can't be
+committed by accident. The first time `build_dataset.R` or `run_prompter.R` runs, it
+creates that file from the template `config/settings.example.R`; edit it, then Source
+the script again. Any setting missing from your file keeps the template's value.
+
+To keep several sets of settings, e.g. one per model, save them as
+`config/settings_<name>.R` (also ignored) and pick one:
+
+```bash
+Rscript 2_AIPrompter/run_prompter.R config/settings_haiku.R
+```
+
+In RStudio: `Sys.setenv(AI_LEARNING_SETTINGS = "config/settings_haiku.R")`, then Source.
+
 ## Step 1: build a clean dataset
 
-Open `1_Data_Cleaning/build_dataset.R`, set `DATASET`, and Source it. It:
+Set `DATASET` in `config/settings.R`, then open `1_Data_Cleaning/build_dataset.R` and
+Source it. It:
 
 1. downloads the raw file if it is missing;
-2. takes a seeded random sample (`n_rows`, default 1,000, seed 42; see `config/datasets.R`);
+2. takes a seeded random sample (`N_ROWS`, default 1,000, seed 42; see `config/datasets.R`);
 3. keeps and renames the useful columns (`review`, `rating`, ...), strips HTML, drops
-   empty or duplicate reviews;
+   empty or duplicate reviews, and adds `rating_class`: `"high"` for more than 2.5 stars
+   (3, 4 or 5), otherwise `"low"`;
 4. asks Gemini to paraphrase each review into `transformed_review`, 20 reviews per request
    (`gemini-flash-lite-latest`, temperature 0, seed 42). A batch with a bad reply is split
    and retried; if the quota runs out it stops, and re-running picks up where it stopped;
 5. saves `0_Data/1_Clean_Data/{dataset}.arrow`, with the settings stored in the file.
 
 Datasets are defined in `config/datasets.R` (which raw columns map to `review` and
-`rating`, sample size, seed). For IMDB, `rating` is the positive/negative sentiment.
+`rating`, what counts as a high rating, sample size, seed). For IMDB, `rating` is the
+positive/negative sentiment, and positive counts as high.
 
 ```r
-data <- load_clean_data("amazon_All_Beauty")
+View(load_clean_data("amazon_All_Beauty"))
 ```
 
 ## Step 2: prompt an LLM (`2_AIPrompter/`)
 
-Open `2_AIPrompter/run_prompter.R`, set the dataset, `RUN_ID`, model, mode and prompts,
-and Source it. Prompts refer to columns in square brackets:
+Set the `RUN_ID`, model (`PROVIDER`), mode and prompts in `config/settings.R`, then
+open `2_AIPrompter/run_prompter.R` and Source it. The template starts with the free
+`mock` model and the first 20 rows (`MAX_ROWS`), so the first run costs nothing.
+
+The default prompts ask how likely it is that the rating was high, tell the model what
+"our model" thinks (the true `rating_class`), and ask again. Prompts refer to columns
+in square brackets:
 
 ```r
-prompts <- prompter_prompts(
-  priming  = "You will read product reviews and give your opinion.",
-  prompt_1 = "The review is: [transformed_review]",
-  prompt_2 = "Our model thinks this is likely to have a [rating] rating. Do you agree?")
+PROMPTS <- prompter_prompts(
+  priming  = "... estimate how likely it is that the customer gave a high rating (more than 2.5 stars) ...",
+  prompt_1 = "Review: [transformed_review]\n\nHow likely is it that this customer's rating was high ...?",
+  prompt_2 = "Our model thinks this customer's rating was [rating_class]. ... how likely do you now think ...?")
+EXTRACT  <- extract_probability   # the first number from 0 to 100 in each reply
+```
 
+The two probabilities are saved as numbers in `extracted_1` and `extracted_2`, next to
+the full replies. The same functions work outside the script:
+
+```r
 provider <- llm_provider("claude", seed = 42)   # or "chatgpt", "gemini", "meta", "llama", "mock"
-results  <- run_prompter(load_clean_data("amazon_All_Beauty"), prompts, provider,
-                         run_id = "amazon_beauty_claude_v1", mode = "single")
-
-one <- prompt_one(list(transformed_review = "Great value.", rating = 5), prompts, provider)
+results  <- run_prompter(load_clean_data("amazon_All_Beauty"), PROMPTS, provider,
+                         run_id = "beauty_claude", extract = extract_probability)
+one <- prompt_one(list(transformed_review = "Great value.", rating_class = "high"), PROMPTS, provider)
 ```
 
 - **Modes:** `single` gives each row its own conversation (priming, prompt 1, prompt 2);
@@ -197,7 +227,8 @@ directly: the next sync replaces them with the files in `wiki/`.
 ```
 ai_learning.Rproj               # RStudio project (sets working directory to the repo)
 config/
-  datasets.R                    # dataset definitions: columns, sample size, seed
+  settings.example.R            # template for your settings (copied to settings.R, git-ignored)
+  datasets.R                    # dataset definitions: columns, high-rating rule, sample size, seed
   install_packages.R            # installs missing R packages; run by the main scripts
   api_keys.example.env          # template; copy to api_keys.env (git-ignored)
 0_Data/                         # local data (git-ignored), see "Data folders"

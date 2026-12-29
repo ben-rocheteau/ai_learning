@@ -32,13 +32,11 @@ llm_provider <- function(name = "claude", model = NULL, api_key = NULL, max_toke
   }
   cfg <- AP_PROVIDERS[[key]]
 
+  # A missing key only stops things at the first request, so a settings file can
+  # describe models for both steps without needing every key.
   if (is.null(api_key) && length(cfg$key_env)) {
     found <- Filter(nzchar, Sys.getenv(cfg$key_env))
-    if (!length(found)) {
-      stop("No API key for ", key, ". Add ", cfg$key_env[1], "=... to config/api_keys.env ",
-           "(copy config/api_keys.example.env), then source the script again.", call. = FALSE)
-    }
-    api_key <- found[[1]]
+    if (length(found)) api_key <- found[[1]]
   }
 
   model <- model %||% cfg$model
@@ -48,7 +46,7 @@ llm_provider <- function(name = "claude", model = NULL, api_key = NULL, max_toke
   }
 
   structure(list(
-    name = key, format = cfg$format, model = model, api_key = api_key,
+    name = key, format = cfg$format, model = model, api_key = api_key, key_env = cfg$key_env,
     token_arg = cfg$token_arg, seed_supported = isTRUE(cfg$seed),
     max_tokens = as.integer(max_tokens), temperature = temperature,
     seed = if (is.null(seed)) NULL else as.integer(seed),

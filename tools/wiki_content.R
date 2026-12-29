@@ -15,7 +15,7 @@ FILES <- list(
   "1_Data_Cleaning/1_Functions/download_imdb.R" = r"-(Downloads the IMDB 50K movie reviews dataset from Kaggle.)-",
   "1_Data_Cleaning/1_Functions/load_data.R" = r"-(Loads raw and clean datasets into data frames, including seeded random samples.)-",
   "1_Data_Cleaning/1_Functions/clean_data.R" = r"-(Step 1: cleans a sample, has an LLM rewrite each review, and saves the clean dataset.)-",
-  "2_AIPrompter/1_Functions/config.R" = r"-(Settings for the LLM code: output folders, default models, API key loading from `config/api_keys.env`, retry limits.)-",
+  "2_AIPrompter/1_Functions/config.R" = r"-(Settings for the LLM code: output folders, API key loading from `config/api_keys.env`, loading your settings from `config/settings.R`, default models, retry limits.)-",
   "2_AIPrompter/1_Functions/providers.R" = r"-(Claude, ChatGPT, Gemini and mock adapters: building requests, reading replies, classifying errors.)-",
   "2_AIPrompter/1_Functions/llm_call.R" = r"-(One LLM call with retries, back-off and continuation of cut-off replies.)-",
   "2_AIPrompter/1_Functions/prompter.R" = r"-(Step 2: the priming / prompt 1 / prompt 2 workflow over a data frame, in single or batch mode.)-",
@@ -359,10 +359,10 @@ FUNCTIONS[["load_clean_data"]] <- list(
   internal = FALSE,
   summary = r"-(Loads a clean dataset made by [build_dataset.R](Script-build_dataset). This is the usual input for the prompter.)-",
   args = c(dataset = r"-(`"imdb"` or `"amazon_<Category>"`.)-"),
-  value = r"-(Data frame with `id`, the columns kept in `config/datasets.R` (always `review`, usually `rating`) and `transformed_review`.)-",
-  details = r"-(Stops with a message telling you to run `build_dataset.R` if the file doesn't exist. The settings used to build it are stored in the file: see [`read_arrow_metadata`](read_arrow_metadata).)-",
+  value = r"-(Data frame with `id`, the columns kept in `config/datasets.R` (always `review`, usually `rating`), `rating_class` and `transformed_review`.)-",
+  details = r"-(Stops with a message telling you to run `build_dataset.R` if the file doesn't exist. The settings used to build it are stored in the file: see [`read_arrow_metadata`](read_arrow_metadata). A dataset built before `rating_class` existed gets it added here, with [`add_rating_class`](add_rating_class).)-",
   example = r"-(data <- load_clean_data("amazon_All_Beauty")
-head(data[, c("review", "transformed_review", "rating")]))-"
+View(data))-"
 )
 
 # ---- 1_Data_Cleaning: clean_data.R -------------------------------------------------
@@ -371,14 +371,28 @@ FUNCTIONS[["clean_reviews"]] <- list(
   internal = FALSE,
   summary = r"-(Keeps and renames the useful columns and tidies the review text.)-",
   args = c(raw = r"-(Raw data with an `id` column, from [`load_raw_dataset`](load_raw_dataset).)-",
-           columns = r"-(Named vector `new_name = "raw column"`, e.g. the `columns` entry of `config/datasets.R`.)-"),
-  value = r"-(Data frame with `id` and the renamed columns.)-",
+           columns = r"-(Named vector `new_name = "raw column"`, e.g. the `columns` entry of `config/datasets.R`.)-",
+           high_rating = r"-(Optional function of the rating, `TRUE` when it counts as high, e.g. the `high_rating` entry of `config/datasets.R`. Adds `rating_class`.)-"),
+  value = r"-(Data frame with `id`, the renamed columns, and `rating_class` when `high_rating` is given.)-",
   details = r"-(- Stops, listing the available columns, if a raw column doesn't exist.
 - Drops nested (list) columns, which can't be saved as plain columns.
 - In `review`: removes HTML tags such as `<br />`, decodes `&amp;`, `&quot;` and `&#39;`, and collapses whitespace.
-- Drops rows with an empty review, a missing `rating`, or a review that already appeared.)-",
+- Drops rows with an empty review, a missing `rating`, or a review that already appeared.
+- Adds `rating_class` with [`add_rating_class`](add_rating_class).)-",
   example = r"-(raw <- load_raw_dataset("imdb", n = 200)
-clean <- clean_reviews(raw, c(review = "review", rating = "sentiment")))-"
+clean <- clean_reviews(raw, c(review = "review", rating = "sentiment"),
+                       high_rating = function(r) r == "positive"))-"
+)
+
+FUNCTIONS[["add_rating_class"]] <- list(
+  internal = FALSE,
+  summary = r"-(Adds a `rating_class` column: `"high"` or `"low"`.)-",
+  args = c(df = r"-(Data frame with a `rating` column.)-",
+           high_rating = r"-(Function of the rating, `TRUE` when it counts as high. For Amazon, `config/datasets.R` uses more than 2.5 stars; for IMDB, a positive sentiment.)-"),
+  value = r"-(`df` with `rating_class` added. Unchanged if `high_rating` is `NULL` or there is no `rating` column.)-",
+  details = r"-(Used in prompts as `[rating_class]`, e.g. "Our model thinks this customer's rating was [rating_class].")-",
+  example = r"-(add_rating_class(data.frame(rating = c(1, 3, 5)), function(r) r > 2.5)$rating_class
+#> "low" "high" "high")-"
 )
 
 FUNCTIONS[[".rewrite_batch"]] <- list(
@@ -418,10 +432,11 @@ FUNCTIONS[["build_dataset"]] <- list(
            provider = r"-(Model used to rewrite the reviews, from [`llm_provider`](llm_provider); `NULL` skips the rewrite.)-",
            instructions = r"-(What the model should do to each review (required with a provider).)-",
            batch_size = r"-(Reviews per request (default 20).)-",
+           n_rows = r"-(Sample size; `NULL` (default) uses the dataset's `n_rows` in `config/datasets.R`.)-",
            verbose = r"-(Print progress messages.)-"),
   value = r"-(Invisibly, the clean data frame. It is also saved to `0_Data/1_Clean_Data/{dataset}.arrow` unless the rewrite stopped early.)-",
   details = r"-(1. Downloads the raw file if it is missing ([`download_amazon`](download_amazon), reviews only, or [`download_imdb`](download_imdb)).
-2. Takes a seeded sample of `n_rows` from `config/datasets.R` (a few extra rows are read, since cleaning drops some) and cleans it with [`clean_reviews`](clean_reviews).
+2. Takes a seeded sample of `n_rows` (a few extra rows are read, since cleaning drops some) and cleans it with [`clean_reviews`](clean_reviews).
 3. Rewrites the reviews with [`rewrite_reviews`](rewrite_reviews), saving progress to `0_Data/1_Clean_Data/{dataset}_rewrite_progress.arrow`.
 4. Saves the result with the settings stored in the file, and deletes the progress file once every row is rewritten.
 
@@ -442,7 +457,7 @@ FUNCTIONS[["llm_provider"]] <- list(
            seed = r"-(Integer sent with every request where the API supports it (Gemini, OpenAI and OpenRouter, all on a best-effort basis). Claude's and Meta's APIs have no seed, so it is ignored there.)-",
            base_url = r"-(`NULL` uses the official API. Set it for a proxy or another OpenAI-compatible server, e.g. Llama on your own computer with Ollama: `llm_provider("llama", model = "llama3.3", base_url = "http://localhost:11434/v1", api_key = "ollama")`.)-"),
   value = r"-(An object of class `llm_provider`; printing it shows the provider, model and settings.)-",
-  details = r"-(Stops if the name is unknown or no API key is found; the message says where to put the key. Each provider's API format, default model, key name and address are set in `AP_PROVIDERS` in `2_AIPrompter/1_Functions/config.R`; `meta` and `llama` use OpenAI's request format.)-",
+  details = r"-(Stops if the name is unknown. A missing API key only stops things at the first request (as `llm_fatal`), with a message saying where to put the key, so a settings file can set up models for both steps without every key. Each provider's API format, default model, key name and address are set in `AP_PROVIDERS` in `2_AIPrompter/1_Functions/config.R`; `meta` and `llama` use OpenAI's request format.)-",
   example = r"-(claude <- llm_provider("claude", model = "claude-haiku-5-5")
 meta   <- llm_provider("meta")
 llama  <- llm_provider("llama", seed = 42)
@@ -681,13 +696,32 @@ FUNCTIONS[["prompter_prompts"]] <- list(
   summary = r"-(Bundles the priming message and the two per-row prompts.)-",
   args = c(priming = r"-(Setup message sent at the start of each conversation, or `NULL` for none.)-",
            prompt_1 = r"-(First prompt for each row, e.g. `"The review is [transformed_review]"`.)-",
-           prompt_2 = r"-(Second prompt for each row, e.g. `"Our model thinks this has a [rating] rating"`.)-"),
+           prompt_2 = r"-(Second prompt for each row, e.g. `"Our model thinks this customer's rating was [rating_class]."`.)-"),
   value = r"-(An object of class `prompter_prompts`.)-",
   details = r"-(Write `[column_name]` wherever a value from the row should go. Brackets that don't name a column of the data are left as written, with a warning.)-",
   example = r"-(prompts <- prompter_prompts(
   priming  = "You will read product reviews one at a time.",
   prompt_1 = "The review is: [transformed_review]",
-  prompt_2 = "Our model thinks this is likely to have a [rating] rating. Do you agree?"))-"
+  prompt_2 = "Our model thinks this customer's rating was [rating_class]. How likely now?"))-"
+)
+
+FUNCTIONS[["extract_probability"]] <- list(
+  internal = FALSE,
+  summary = r"-(Pulls a probability out of each reply: the first number from 0 to 100.)-",
+  args = c(text = r"-(Character vector of replies.)-"),
+  value = r"-(Numeric vector, `NA` where a reply has no number from 0 to 100.)-",
+  details = r"-(Accepts `70`, `70%` or `72.5`, and skips numbers above 100. It takes the first number, so replies should start with the probability, as the template's priming asks. Pass it to [`run_prompter`](run_prompter) as `extract = extract_probability`; the results go in `extracted_1` and `extracted_2`.)-",
+  example = r"-(extract_probability(c("70", "I'd say 85%.", "Probability: 72.5", "no idea"))
+#> 70.0 85.0 72.5   NA)-"
+)
+
+FUNCTIONS[[".ap_bind"]] <- list(
+  internal = TRUE,
+  summary = r"-(Stacks two data frames even when their columns differ.)-",
+  args = c(a = r"-(First data frame.)-", b = r"-(Second data frame.)-"),
+  value = r"-(The rows of `a` then `b`, with columns missing from either filled with `NA`.)-",
+  details = r"-(Lets a run resume from a results file saved by an older version of the code, without `extracted_1` or `extracted_2`.)-",
+  example = r"-(.ap_bind(data.frame(x = 1), data.frame(x = 2, y = "a")))-"
 )
 
 FUNCTIONS[[".ap_placeholders"]] <- list(
@@ -729,6 +763,7 @@ FUNCTIONS[["run_prompter"]] <- list(
            max_consecutive_failures = r"-(Stop after this many rows fail in a row (e.g. the service is down).)-",
            max_retries = r"-(Retries per request for rate limits and server errors.)-",
            delay = r"-(Seconds to wait between rows, for low rate limits.)-",
+           extract = r"-(Optional function applied to each reply, e.g. [`extract_probability`](extract_probability); its results go in `extracted_1` and `extracted_2`. `NULL` (default) leaves them empty.)-",
            verbose = r"-(Print progress.)-"),
   value = r"-(Invisibly, the results data frame for every row done so far (see [`read_results`](read_results)). `status` is `"ok"`, `"truncated"` (a reply was still cut off) or `"error"`.)-",
   details = r"-(**Modes**
@@ -760,4 +795,22 @@ FUNCTIONS[["prompt_one"]] <- list(
   example = r"-(one <- prompt_one(list(transformed_review = "Great value.", rating = 5), prompts,
                   llm_provider("mock"))
 one$response_2)-"
+)
+
+FUNCTIONS[["load_settings"]] <- list(
+  internal = FALSE,
+  summary = r"-(Loads your settings for [build_dataset.R](Script-build_dataset) and [run_prompter.R](Script-run_prompter), so you never edit the scripts.)-",
+  args = c(env = r"-(Where to put the settings; by default, the script that calls it.)-",
+           file = r"-(Settings file to use; `NULL` (default) picks one as described below.)-"),
+  value = r"-(Invisibly, the path of the settings file used.)-",
+  details = r"-(Which file is used:
+
+1. a `.R` path given after the script name: `Rscript 2_AIPrompter/run_prompter.R config/settings_haiku.R`;
+2. otherwise the `AI_LEARNING_SETTINGS` environment variable;
+3. otherwise `config/settings.R`, which is created from `config/settings.example.R` the first time.
+
+The template is loaded first, then your file, so any setting your file doesn't define keeps the template's value. Relative paths are read from the repo folder. `config/settings*.R` files (except the template) are ignored by git. See [Configuration](Configuration#your-settings).)-",
+  example = r"-(load_settings()
+RUN_ID
+Sys.setenv(AI_LEARNING_SETTINGS = "config/settings_haiku.R"); load_settings())-"
 )

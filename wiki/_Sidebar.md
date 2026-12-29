@@ -12,6 +12,7 @@
 
 - [File overview](File-clean_data)
 - [`clean_reviews`](clean_reviews)
+- [`add_rating_class`](add_rating_class)
 - [`.rewrite_batch`](rewrite_batch)
 - [`rewrite_reviews`](rewrite_reviews)
 - [`build_dataset`](build_dataset)
@@ -82,7 +83,13 @@
 
 **Step 2: AI prompter**
 
-- [config.R](File-config-prompter)
+<details><summary>config.R</summary>
+
+- [File overview](File-config-prompter)
+- [`load_settings`](load_settings)
+
+</details>
+
 <details><summary>llm_call.R</summary>
 
 - [File overview](File-llm_call)
@@ -117,6 +124,8 @@
 - [`.ap_placeholders`](ap_placeholders)
 - [`.ap_fill`](ap_fill)
 - [`.ap_msg`](ap_msg)
+- [`extract_probability`](extract_probability)
+- [`.ap_bind`](ap_bind)
 - [`run_prompter`](run_prompter)
 - [`prompt_one`](prompt_one)
 

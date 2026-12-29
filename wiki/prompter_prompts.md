@@ -16,7 +16,7 @@ prompter_prompts(priming = NULL, prompt_1, prompt_2)
 |---|---|
 | `priming` | Setup message sent at the start of each conversation, or `NULL` for none. |
 | `prompt_1` | First prompt for each row, e.g. `"The review is [transformed_review]"`. |
-| `prompt_2` | Second prompt for each row, e.g. `"Our model thinks this has a [rating] rating"`. |
+| `prompt_2` | Second prompt for each row, e.g. `"Our model thinks this customer's rating was [rating_class]."`. |
 
 ## Value
 
@@ -32,7 +32,7 @@ Write `[column_name]` wherever a value from the row should go. Brackets that don
 prompts <- prompter_prompts(
   priming  = "You will read product reviews one at a time.",
   prompt_1 = "The review is: [transformed_review]",
-  prompt_2 = "Our model thinks this is likely to have a [rating] rating. Do you agree?")
+  prompt_2 = "Our model thinks this customer's rating was [rating_class]. How likely now?")
 ```
 
 ## Related

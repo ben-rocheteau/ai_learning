@@ -36,7 +36,7 @@ An object of class `llm_provider`; printing it shows the provider, model and set
 
 ## Details
 
-Stops if the name is unknown or no API key is found; the message says where to put the key. Each provider's API format, default model, key name and address are set in `AP_PROVIDERS` in `2_AIPrompter/1_Functions/config.R`; `meta` and `llama` use OpenAI's request format.
+Stops if the name is unknown. A missing API key only stops things at the first request (as `llm_fatal`), with a message saying where to put the key, so a settings file can set up models for both steps without every key. Each provider's API format, default model, key name and address are set in `AP_PROVIDERS` in `2_AIPrompter/1_Functions/config.R`; `meta` and `llama` use OpenAI's request format.
 
 ## Example
 

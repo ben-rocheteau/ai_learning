@@ -32,3 +32,7 @@ Thumbs.db
 
 # --- API keys (copy config/api_keys.example.env to config/api_keys.env) ---
 config/api_keys.env
+
+# --- Your own settings (created from config/settings.example.R) ---
+config/settings*.R
+!config/settings.example.R

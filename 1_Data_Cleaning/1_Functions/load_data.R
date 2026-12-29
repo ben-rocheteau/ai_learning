@@ -120,5 +120,8 @@ clean_path <- function(dataset) file.path(CLEAN_DIR, paste0(dataset, ".arrow"))
 # Cleaned (and rewritten) dataset made by build_dataset.R.
 load_clean_data <- function(dataset) {
   check_packages("arrow")
-  read_arrow(.check_file(clean_path(dataset)))
+  df <- read_arrow(.check_file(clean_path(dataset)))
+  # Datasets built before rating_class existed get it here.
+  if (!"rating_class" %in% names(df)) df <- add_rating_class(df, dataset_spec(dataset)$high_rating)
+  df
 }

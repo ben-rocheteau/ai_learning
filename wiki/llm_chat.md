@@ -1,6 +1,6 @@
 # `llm_chat`
 
-**Main function** · defined in [llm_call.R](File-llm_call) ([`2_AIPrompter/1_Functions/llm_call.R`](https://github.com/ben-rocheteau/ai_learning/blob/main/2_AIPrompter/1_Functions/llm_call.R#L65))
+**Main function** · defined in [llm_call.R](File-llm_call) ([`2_AIPrompter/1_Functions/llm_call.R`](https://github.com/ben-rocheteau/ai_learning/blob/main/2_AIPrompter/1_Functions/llm_call.R#L70))
 
 Sends a conversation to the model and returns the reply, continuing it if it was cut off.
 
