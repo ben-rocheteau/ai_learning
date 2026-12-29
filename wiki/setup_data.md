@@ -1,6 +1,6 @@
 # `setup_data`
 
-**Main function** · defined in [setup_data.R](Script-setup_data) ([`1_Data_Cleaning/setup_data.R`](https://github.com/ben-rocheteau/ai_learning/blob/main/1_Data_Cleaning/setup_data.R#L53))
+**Main function** · defined in [setup_data.R](Script-setup_data) ([`1_Data_Cleaning/setup_data.R`](https://github.com/ben-rocheteau/ai_learning/blob/main/1_Data_Cleaning/setup_data.R#L54))
 
 Downloads raw datasets into `0_Data/0_Raw_Data/`. This is what runs when you source or `Rscript` the setup script.
 

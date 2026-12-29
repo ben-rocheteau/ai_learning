@@ -11,7 +11,7 @@
 # If it stops (out of credits, rate limits, Ctrl+C), run it again with the same
 # RUN_ID: it continues where it stopped.
 
-# ---- Find this repo and load the helper functions ---------------------------
+# ---- Find this repo, install missing packages, load the helper functions ---
 local({
   this_file <- c(
     sub("^--file=", "", grep("^--file=", commandArgs(FALSE), value = TRUE)),          # Rscript
@@ -23,6 +23,7 @@ local({
   for (dir in normalizePath(starts, winslash = "/", mustWork = FALSE)) {
     repeat {
       if (dir.exists(file.path(dir, "2_AIPrompter", "1_Functions"))) {
+        source(file.path(dir, "config", "install_packages.R"))   # install missing packages
         for (sub in c("1_Data_Cleaning", "2_AIPrompter")) {
           for (f in list.files(file.path(dir, sub, "1_Functions"), "\\.R$", full.names = TRUE)) source(f)
         }

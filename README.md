@@ -11,7 +11,9 @@ The pipeline runs in two steps, on one dataset at a time (`imdb` or `amazon_<Cat
 
 ### Requirements
 
-R 4.1 or newer, plus three packages:
+R 4.1 or newer, plus three packages: `curl`, `jsonlite` and `arrow`. The main scripts
+install any that are missing the first time they run (`config/install_packages.R`), so
+there's nothing to do by hand. To install them yourself instead:
 
 ```r
 install.packages(c("curl", "jsonlite", "arrow"))
@@ -196,6 +198,7 @@ directly: the next sync replaces them with the files in `wiki/`.
 ai_learning.Rproj               # RStudio project (sets working directory to the repo)
 config/
   datasets.R                    # dataset definitions: columns, sample size, seed
+  install_packages.R            # installs missing R packages; run by the main scripts
   api_keys.example.env          # template; copy to api_keys.env (git-ignored)
 0_Data/                         # local data (git-ignored), see "Data folders"
 1_Data_Cleaning/

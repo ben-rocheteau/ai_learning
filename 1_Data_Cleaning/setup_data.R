@@ -11,7 +11,7 @@
 #
 # The functions live in 1_Data_Cleaning/1_Functions/.
 
-# ---- Find this repo and load the helper functions ---------------------------
+# ---- Find this repo, install missing packages, load the helper functions ---
 local({
   # Where is this script? Try, in order:
   this_file <- c(
@@ -31,6 +31,7 @@ local({
     repeat {
       fn_dir <- file.path(dir, "1_Data_Cleaning", "1_Functions")
       if (dir.exists(fn_dir)) {
+        source(file.path(dir, "config", "install_packages.R"))   # install missing packages
         for (f in list.files(fn_dir, pattern = "\\.R$", full.names = TRUE)) source(f)
         # Also loads config/api_keys.env (Kaggle keys) via the prompter's config.
         source(file.path(dir, "2_AIPrompter", "1_Functions", "config.R"))
