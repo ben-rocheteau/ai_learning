@@ -74,4 +74,4 @@ results <- run_prompter(load_clean_data("amazon_All_Beauty"), prompts,
 ## Related
 
 - **Calls:** [`.ap_placeholders`](ap_placeholders), [`results_path`](results_path), [`log_path`](log_path), [`read_arrow_metadata`](read_arrow_metadata), [`read_results`](read_results), [`.ap_log`](ap_log), [`.ap_format_settings`](ap_format_settings), [`llm_chat`](llm_chat), [`.ap_msg`](ap_msg), [`%||%`](null-default-operator), [`.ap_fill`](ap_fill), [`write_arrow`](write_arrow), [`.ap_bind`](ap_bind)
-- **Called by:** [`prompt_one`](prompt_one)
+- **Called by:** [`prompt_one`](prompt_one), [`.ap_run_job`](ap_run_job)

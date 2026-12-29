@@ -31,4 +31,4 @@ NULL %||% "default"   #> "default"
 ## Related
 
 - **Calls:** none
-- **Called by:** [`.rewrite_batch`](rewrite_batch), [`rewrite_reviews`](rewrite_reviews), [`kaggle_handle`](kaggle_handle), [`load_settings`](load_settings), [`.ap_transcript`](ap_transcript), [`run_prompter`](run_prompter), [`llm_provider`](llm_provider), [`.ap_build_request`](ap_build_request), [`.ap_parse_response`](ap_parse_response), [`.ap_classify_error`](ap_classify_error), [`setup_data`](setup_data)
+- **Called by:** [`.rewrite_batch`](rewrite_batch), [`rewrite_reviews`](rewrite_reviews), [`kaggle_handle`](kaggle_handle), [`load_settings`](load_settings), [`.ap_transcript`](ap_transcript), [`run_prompter`](run_prompter), [`run_models`](run_models), [`llm_provider`](llm_provider), [`.ap_build_request`](ap_build_request), [`.ap_parse_response`](ap_parse_response), [`.ap_classify_error`](ap_classify_error), [`setup_data`](setup_data)

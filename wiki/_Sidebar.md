@@ -128,6 +128,8 @@
 - [`.ap_bind`](ap_bind)
 - [`run_prompter`](run_prompter)
 - [`prompt_one`](prompt_one)
+- [`run_models`](run_models)
+- [`.ap_run_job`](ap_run_job)
 
 </details>
 

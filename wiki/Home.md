@@ -33,7 +33,7 @@ using `config/install_packages.R`.
    `config/settings.R` (git-ignored), where all your settings live: see
    [Configuration](Configuration#your-settings). You never edit the scripts.
 4. Open `2_AIPrompter/run_prompter.R` and click **Source**. It starts with the free `mock` model
-   on 20 rows; choose a real model, a `RUN_ID` and `MAX_ROWS` in `config/settings.R`.
+   on 20 rows; choose real models (one or several), a `RUN_ID` and `MAX_ROWS` in `config/settings.R`.
 
 From a terminal:
 

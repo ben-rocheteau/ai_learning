@@ -29,7 +29,7 @@ Which file is used:
 2. otherwise the `AI_LEARNING_SETTINGS` environment variable;
 3. otherwise `config/settings.R`, which is created from `config/settings.example.R` the first time.
 
-The template is loaded first, then your file, so any setting your file doesn't define keeps the template's value. Relative paths are read from the repo folder. `config/settings*.R` files (except the template) are ignored by git. See [Configuration](Configuration#your-settings).
+The template is loaded first, then your file, so any setting your file doesn't define keeps the template's value. A file that still sets a single `PROVIDER` (from before `MODELS`) has it turned into `MODELS`. Relative paths are read from the repo folder. `config/settings*.R` files (except the template) are ignored by git. See [Configuration](Configuration#your-settings).
 
 ## Example
 

@@ -4,7 +4,9 @@
 #   Results: 0_Data/2_Outputs/results_{RUN_ID}.arrow
 #   Log:     0_Data/3_Logs/log_{RUN_ID}.txt  (date, model, prompts, seed, ...)
 #
-# Don't edit this file. Your settings (dataset, run ID, model, prompts) are in
+# Runs every model listed in MODELS, one after another or all at once (PARALLEL).
+#
+# Don't edit this file. Your settings (dataset, run ID, models, prompts) are in
 # config/settings.R, which git ignores; it is created from config/settings.example.R
 # the first time you run this. Then click "Source" in RStudio, or run:
 #   Rscript 2_AIPrompter/run_prompter.R
@@ -47,9 +49,10 @@ load_settings()
 data <- load_clean_data(DATASET)
 if (!is.null(MAX_ROWS)) data <- head(data, MAX_ROWS)
 
-results <- run_prompter(data, PROMPTS, PROVIDER, run_id = RUN_ID, mode = MODE, dataset = DATASET,
-                        delay = DELAY, extract = EXTRACT)
+results <- run_models(data, PROMPTS, MODELS, run_id = RUN_ID, parallel = PARALLEL,
+                      mode = MODE, dataset = DATASET, delay = DELAY, extract = EXTRACT)
 
-# To look at the results:  View(results)
-# Saved in 0_Data/2_Outputs/results_<RUN_ID>.arrow; read them again with read_results(RUN_ID).
+# To look at one model's results:  View(results$mock)   (use the names in MODELS)
+# Saved in 0_Data/2_Outputs/results_<RUN_ID>_<name>.arrow; read them again with
+# read_results("pilot_mock"). Summary of all models: attr(results, "summary")
 # Other formats: write_results(results, "0_Data/2_Outputs/my_results.csv")   # or .txt transcript

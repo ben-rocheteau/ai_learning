@@ -269,10 +269,11 @@ run_prompter <- function(data, prompts, provider, run_id = NULL,
     tokens <- tokens + c(row$tokens_in, row$tokens_out)
     if (!is.na(row$error)) .ap_log(log_file, "Row ", ids[i], " failed: ", row$error)
     failures <- if (identical(outcome, "failed")) failures + 1 else 0
-    say(sprintf("[%d/%d] id %s: %s (%s in / %s out tokens, %.1f s)%s", k, length(todo), ids[i],
-                row$status, row$tokens_in, row$tokens_out,
-                as.numeric(difftime(Sys.time(), t0, units = "secs")),
-                if (is.na(row$error)) "" else paste0("\n    ", row$error)))
+    progress <- sprintf("[%d/%d] id %s: %s (%s in / %s out tokens, %.1f s)", k, length(todo), ids[i],
+                        row$status, row$tokens_in, row$tokens_out,
+                        as.numeric(difftime(Sys.time(), t0, units = "secs")))
+    say(progress, if (is.na(row$error)) "" else paste0("\n    ", row$error))
+    .ap_log(log_file, progress)   # so progress can be followed in the log, e.g. in parallel runs
 
     if (failures >= max_consecutive_failures) {
       stopped <- simpleCondition(sprintf("%d rows failed in a row; the last error was: %s",
@@ -303,4 +304,87 @@ run_prompter <- function(data, prompts, provider, run_id = NULL,
 # Nothing is saved unless you give a run_id. Returns a one-row data frame.
 prompt_one <- function(row, prompts, provider, run_id = NULL, ...) {
   run_prompter(as.data.frame(row, stringsAsFactors = FALSE), prompts, provider, run_id = run_id, ...)
+}
+
+# ---------------------------------------------------------------------------
+# Several models
+# ---------------------------------------------------------------------------
+
+# Run the same rows and prompts on several models, one run each, named
+# {run_id}_{model name} (e.g. pilot_haiku).
+#   providers named list of llm_provider(), e.g. list(haiku = llm_provider("claude", ...)).
+#             A single provider also works.
+#   parallel  FALSE: one model after another. TRUE: all at the same time, one R
+#             process each. Progress then goes to each run's log file (and, in a
+#             terminal, to the screen).
+#   ...       passed to run_prompter(), e.g. mode, dataset, delay, extract.
+# A model that stops (out of credits, bad key) doesn't stop the others.
+# Returns, invisibly, a named list of results data frames, with a summary table in
+# attr(, "summary"), which is also printed.
+run_models <- function(data, prompts, providers, run_id, parallel = FALSE, verbose = TRUE, ...) {
+  # (Not called "models": R would match a `mode =` argument to it.)
+  models <- providers
+  if (inherits(models, "llm_provider")) models <- stats::setNames(list(models), models$name)
+  if (!is.list(models) || !length(models)) stop("models must be a named list of llm_provider()", call. = FALSE)
+  nm <- names(models)
+  if (is.null(nm) || any(!nzchar(nm)) || anyDuplicated(nm)) {
+    stop("Give every model a different name, e.g. MODELS <- list(haiku = llm_provider(...), gpt = ...)",
+         call. = FALSE)
+  }
+  bad <- nm[!grepl("^[A-Za-z0-9_.-]+$", nm)]
+  if (length(bad)) stop("Model names may only contain letters, digits, '_', '-' and '.': ",
+                        paste(bad, collapse = ", "), call. = FALSE)
+  not_provider <- nm[!vapply(models, inherits, logical(1), "llm_provider")]
+  if (length(not_provider)) stop("Not made with llm_provider(): ", paste(not_provider, collapse = ", "),
+                                 call. = FALSE)
+
+  jobs <- lapply(nm, function(n) list(name = n, data = data, prompts = prompts, provider = models[[n]],
+                                      run_id = paste0(run_id, "_", n), args = list(...)))
+  parallel <- isTRUE(parallel) && length(jobs) > 1
+  if (parallel) {
+    message(sprintf("Running %d models at the same time: %s\nProgress is written to each log: %s",
+                    length(jobs), paste(nm, collapse = ", "),
+                    file.path(AP_LOG_DIR, paste0("log_", run_id, "_<model>.txt"))))
+    cl <- parallel::makeCluster(length(jobs), outfile = "")
+    on.exit(parallel::stopCluster(cl), add = TRUE)
+    parallel::clusterCall(cl, function(root, data_dir) {
+      if (nzchar(data_dir)) Sys.setenv(AI_LEARNING_DATA_DIR = data_dir)
+      for (sub in c("1_Data_Cleaning", "2_AIPrompter")) {
+        for (f in list.files(file.path(root, sub, "1_Functions"), "\\.R$", full.names = TRUE)) source(f)
+      }
+      NULL
+    }, AP_REPO_ROOT, Sys.getenv("AI_LEARNING_DATA_DIR"))
+    results <- parallel::parLapply(cl, jobs, .ap_run_job, verbose = verbose)
+  } else {
+    results <- lapply(jobs, function(j) {
+      if (verbose && length(jobs) > 1) message("\n===== ", j$name, " (", j$provider$name, ", ",
+                                               j$provider$model, ") =====")
+      .ap_run_job(j, verbose = verbose)
+    })
+  }
+  names(results) <- nm
+
+  summary <- do.call(rbind, lapply(nm, function(n) {
+    r <- results[[n]]
+    st <- if ("status" %in% names(r)) r$status else character()
+    num <- function(col) if (col %in% names(r)) sum(r[[col]], na.rm = TRUE) else 0
+    data.frame(model = n, run_id = paste0(run_id, "_", n), ok = sum(st == "ok"),
+               truncated = sum(st == "truncated"), error = sum(st == "error"),
+               tokens_in = num("tokens_in"), tokens_out = num("tokens_out"),
+               stopped = attr(r, "stopped") %||% "", stringsAsFactors = FALSE)
+  }))
+  if (verbose) {
+    message("\n===== Summary =====")
+    print(summary[, names(summary) != "stopped"], row.names = FALSE)
+    for (k in which(nzchar(summary$stopped))) message("\n", summary$model[k], " stopped: ", summary$stopped[k])
+  }
+  invisible(structure(results, summary = summary))
+}
+
+# One model's run for run_models(); an unexpected error is returned, not raised,
+# so the other models carry on.
+.ap_run_job <- function(job, verbose = TRUE) {
+  tryCatch(do.call(run_prompter, c(list(job$data, job$prompts, job$provider, run_id = job$run_id,
+                                        verbose = verbose), job$args)),
+           error = function(e) structure(data.frame(), stopped = conditionMessage(e)))
 }

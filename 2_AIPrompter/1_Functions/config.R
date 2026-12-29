@@ -62,8 +62,17 @@ load_settings <- function(env = parent.frame(), file = NULL) {
   }
   if (!file.exists(file)) stop("Settings file not found: ", file, call. = FALSE)
 
-  sys.source(AP_SETTINGS_TEMPLATE, envir = env)
-  sys.source(file, envir = env)
+  template <- new.env(parent = env)
+  sys.source(AP_SETTINGS_TEMPLATE, envir = template)
+  mine <- new.env(parent = template)   # your file can use template values
+  sys.source(file, envir = mine)
+  # Settings files written before MODELS existed set a single PROVIDER instead.
+  if (exists("PROVIDER", envir = mine, inherits = FALSE) && !exists("MODELS", envir = mine, inherits = FALSE)) {
+    assign("MODELS", stats::setNames(list(mine$PROVIDER), mine$PROVIDER$name), envir = mine)
+    message("Your settings set PROVIDER; it is now MODELS, a list of models (see the template).")
+  }
+  list2env(as.list(template, all.names = TRUE), envir = env)
+  list2env(as.list(mine, all.names = TRUE), envir = env)
   message("Settings: ", normalizePath(file, winslash = "/"))
   invisible(normalizePath(file, winslash = "/"))
 }

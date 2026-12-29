@@ -16,3 +16,5 @@ Step 2: the priming / prompt 1 / prompt 2 workflow over a data frame, in single 
 | [`.ap_bind`](ap_bind) *(internal)* | Stacks two data frames even when their columns differ. |
 | [`run_prompter`](run_prompter) | Step 2: runs the priming / prompt 1 / prompt 2 conversation over every row of a data frame and saves the replies. |
 | [`prompt_one`](prompt_one) | Runs the conversation for a single observation, e.g. to test prompts. |
+| [`run_models`](run_models) | Runs the same rows and prompts on several models, one after another or all at once, one run each. |
+| [`.ap_run_job`](ap_run_job) *(internal)* | Runs one model's share of [`run_models`](run_models). |
