@@ -8,27 +8,38 @@ an LLM rewrite each review into `transformed_review`, and saves the result for s
 ## How to run
 
 1. Set `GEMINI_API_KEY` in `config/api_keys.env` (see [Configuration](Configuration#api-keys)).
-2. Open `1_Data_Cleaning/build_dataset.R`, set `DATASET`, and click **Source** in RStudio.
+2. Set `DATASET` in `config/settings.R` (created from the template on the first run; see
+   [Configuration](Configuration#your-settings)).
+3. Open `1_Data_Cleaning/build_dataset.R` and click **Source** in RStudio. Don't edit the script.
 
-From a terminal (from any folder):
+From a terminal (from any folder), optionally with another settings file:
 
 ```bash
 Rscript 1_Data_Cleaning/build_dataset.R
 ```
+
+```bash
+Rscript 1_Data_Cleaning/build_dataset.R config/settings_big.R
+```
+
+To look at the result afterwards: `View(clean)`, or later `View(load_clean_data("amazon_All_Beauty"))`.
 
 If it stops (quota, rate limits, Ctrl+C), run it again: rows already rewritten with the same
 settings are kept, and only the rest are sent.
 
 ## Settings
 
+In `config/settings.R`:
+
 | Setting | Default | Meaning |
 |---|---|---|
 | `DATASET` | `"amazon_All_Beauty"` | `"imdb"` or any `"amazon_<Category>"`. |
+| `N_ROWS` | `NULL` | Sample size; `NULL` uses the dataset's `n_rows` in `config/datasets.R` (1,000). Changing it rebuilds the dataset with a different sample. |
 | `REWRITER` | Gemini `gemini-flash-lite-latest`, temperature 0, seed 42, 8,192 max tokens | Model that rewrites the reviews. `llm_provider("mock")` is a free dry run; `NULL` skips the rewrite. |
 | `REWRITE_INSTRUCTIONS` | paraphrase, same meaning, sentiment, facts and length | What the model does to each review. |
 | `BATCH_SIZE` | `20` | Reviews per request. |
 
-Columns kept, sample size and seed are set per dataset in
+Columns kept, the high-rating rule, sample size and seed are set per dataset in
 [`config/datasets.R`](Configuration#datasets).
 
 ## What it does
@@ -38,7 +49,9 @@ Columns kept, sample size and seed are set per dataset in
 2. **Sample:** reads a seeded random sample with [`load_raw_dataset`](load_raw_dataset). Each row
    gets an `id`: its position in the raw file, so it stays the same however you sample.
 3. **Clean:** [`clean_reviews`](clean_reviews) keeps and renames the configured columns, strips HTML,
-   and drops empty or duplicate reviews and missing ratings. The sample is then trimmed to `n_rows`.
+   and drops empty or duplicate reviews and missing ratings. It adds `rating_class`: `"high"` when the
+   rating is above 2.5 stars (3, 4 or 5; positive for IMDB), otherwise `"low"`. The sample is then
+   trimmed to `n_rows`.
 4. **Rewrite:** [`rewrite_reviews`](rewrite_reviews) sends `BATCH_SIZE` reviews per request and asks
    for a JSON reply. Batches with a bad reply are split in half and retried. Progress is saved after
    every request to `0_Data/1_Clean_Data/{dataset}_rewrite_progress.arrow`.

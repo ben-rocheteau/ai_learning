@@ -44,5 +44,5 @@ Waits as long as the server asks (`retry-after`, or Gemini's `retryDelay`), othe
 
 ## Related
 
-- **Calls:** [`.ap_mock_reply`](ap_mock_reply), [`.ap_build_request`](ap_build_request), [`.ap_parse_response`](ap_parse_response), [`.ap_classify_error`](ap_classify_error), [`.ap_condition`](ap_condition)
+- **Calls:** [`.ap_mock_reply`](ap_mock_reply), [`.ap_condition`](ap_condition), [`.ap_build_request`](ap_build_request), [`.ap_parse_response`](ap_parse_response), [`.ap_classify_error`](ap_classify_error)
 - **Called by:** [`llm_chat`](llm_chat)

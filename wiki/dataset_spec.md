@@ -33,4 +33,4 @@ dataset_spec("amazon_All_Beauty")$category   # "All_Beauty"
 ## Related
 
 - **Calls:** none
-- **Called by:** [`build_dataset`](build_dataset), [`raw_path`](raw_path), [`load_raw_dataset`](load_raw_dataset)
+- **Called by:** [`build_dataset`](build_dataset), [`raw_path`](raw_path), [`load_raw_dataset`](load_raw_dataset), [`load_clean_data`](load_clean_data)

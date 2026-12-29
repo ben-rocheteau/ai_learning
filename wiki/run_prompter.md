@@ -1,6 +1,6 @@
 # `run_prompter`
 
-**Main function** · defined in [prompter.R](File-prompter) ([`2_AIPrompter/1_Functions/prompter.R`](https://github.com/ben-rocheteau/ai_learning/blob/main/2_AIPrompter/1_Functions/prompter.R#L56))
+**Main function** · defined in [prompter.R](File-prompter) ([`2_AIPrompter/1_Functions/prompter.R`](https://github.com/ben-rocheteau/ai_learning/blob/main/2_AIPrompter/1_Functions/prompter.R#L76))
 
 Step 2: runs the priming / prompt 1 / prompt 2 conversation over every row of a data frame and saves the replies.
 
@@ -20,6 +20,7 @@ run_prompter(
   max_consecutive_failures = 3,
   max_retries = AP_MAX_RETRIES,
   delay = 0,
+  extract = NULL,
   verbose = TRUE
 )
 ```
@@ -40,6 +41,7 @@ run_prompter(
 | `max_consecutive_failures` | Stop after this many rows fail in a row (e.g. the service is down). |
 | `max_retries` | Retries per request for rate limits and server errors. |
 | `delay` | Seconds to wait between rows, for low rate limits. |
+| `extract` | Optional function applied to each reply, e.g. [`extract_probability`](extract_probability); its results go in `extracted_1` and `extracted_2`. `NULL` (default) leaves them empty. |
 | `verbose` | Print progress. |
 
 ## Value
@@ -71,5 +73,5 @@ results <- run_prompter(load_clean_data("amazon_All_Beauty"), prompts,
 
 ## Related
 
-- **Calls:** [`.ap_placeholders`](ap_placeholders), [`results_path`](results_path), [`log_path`](log_path), [`read_arrow_metadata`](read_arrow_metadata), [`read_results`](read_results), [`.ap_log`](ap_log), [`.ap_format_settings`](ap_format_settings), [`llm_chat`](llm_chat), [`.ap_msg`](ap_msg), [`%||%`](null-default-operator), [`.ap_fill`](ap_fill), [`write_arrow`](write_arrow)
+- **Calls:** [`.ap_placeholders`](ap_placeholders), [`results_path`](results_path), [`log_path`](log_path), [`read_arrow_metadata`](read_arrow_metadata), [`read_results`](read_results), [`.ap_log`](ap_log), [`.ap_format_settings`](ap_format_settings), [`llm_chat`](llm_chat), [`.ap_msg`](ap_msg), [`%||%`](null-default-operator), [`.ap_fill`](ap_fill), [`write_arrow`](write_arrow), [`.ap_bind`](ap_bind)
 - **Called by:** [`prompt_one`](prompt_one)

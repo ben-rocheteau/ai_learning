@@ -1,12 +1,15 @@
 # Step 1: Dataset generation, for one dataset at a time.
 #   1. download the raw data       -> 0_Data/0_Raw_Data/{dataset}.{extension}
-#   2. take a seeded random sample, keep the useful columns, tidy the reviews
+#   2. take a seeded random sample, keep the useful columns, tidy the reviews,
+#      add rating_class ("high" above 2.5 stars, otherwise "low")
 #   3. have Gemini rewrite each review into "transformed_review"
 #   4. save                        -> 0_Data/1_Clean_Data/{dataset}.arrow
 #
-# Edit the settings below, then click "Source" in RStudio, or run:
+# Don't edit this file. Your settings (dataset, sample size, rewrite model) are in
+# config/settings.R, which git ignores; it is created from config/settings.example.R
+# the first time you run this. Then click "Source" in RStudio, or run:
 #   Rscript 1_Data_Cleaning/build_dataset.R
-# Columns kept, sample size and seed per dataset: config/datasets.R
+# Columns kept, sample size, seed and the high-rating rule per dataset: config/datasets.R
 # API keys: config/api_keys.env (copy config/api_keys.example.env)
 #
 # If it stops (quota, rate limits, Ctrl+C), run it again: rows already rewritten
@@ -38,22 +41,11 @@ local({
        ").\nOpen ai_learning.Rproj in RStudio, or setwd() to the repo folder.", call. = FALSE)
 })
 
-# ---- Settings ------------------------------------------------------------------
-DATASET <- "amazon_All_Beauty"     # or "imdb", or any "amazon_<Category>"
-
-# The model that rewrites the reviews. Cheapest: Gemini Flash-Lite with several
-# reviews per request. "mock" is a free offline dry run; NULL skips the rewrite.
-REWRITER <- llm_provider("gemini", model = "gemini-flash-lite-latest",
-                         temperature = 0, seed = 42, max_tokens = 8192)
-# REWRITER <- llm_provider("mock")
-
-REWRITE_INSTRUCTIONS <- paste(
-  "Paraphrase each customer review so that it keeps the same meaning, sentiment,",
-  "facts and level of detail, but uses different wording.",
-  "Keep roughly the same length. Do not add or remove information."
-)
-
-BATCH_SIZE <- 20                   # reviews per request
+# ---- Settings: config/settings.R ----------------------------------------------
+load_settings()
 
 # ---- Run -----------------------------------------------------------------------
-clean <- build_dataset(DATASET, REWRITER, REWRITE_INSTRUCTIONS, batch_size = BATCH_SIZE)
+clean <- build_dataset(DATASET, REWRITER, REWRITE_INSTRUCTIONS, batch_size = BATCH_SIZE, n_rows = N_ROWS)
+
+# To look at it:  View(clean)
+# Saved in 0_Data/1_Clean_Data/<DATASET>.arrow; read it again with load_clean_data(DATASET).

@@ -6,8 +6,9 @@
 # To keep it cheap, several reviews go in each request and the model answers in JSON.
 
 # Keep and rename the columns listed in config/datasets.R; tidy the review text;
-# drop empty reviews, missing ratings and duplicate reviews.
-clean_reviews <- function(raw, columns) {
+# drop empty reviews, missing ratings and duplicate reviews. With `high_rating`
+# (a function of the rating), adds rating_class: "high" or "low".
+clean_reviews <- function(raw, columns, high_rating = NULL) {
   missing <- setdiff(columns, names(raw))
   if (length(missing)) {
     stop("Columns not in the raw data: ", paste(missing, collapse = ", "),
@@ -24,7 +25,17 @@ clean_reviews <- function(raw, columns) {
 
   keep <- !is.na(df$review) & nzchar(df$review) & !duplicated(df$review)
   if ("rating" %in% names(df)) keep <- keep & !is.na(df$rating)
-  df[keep, , drop = FALSE]
+  df <- df[keep, , drop = FALSE]
+  add_rating_class(df, high_rating)
+}
+
+# Add rating_class ("high" / "low") from the rating column, using the dataset's
+# high_rating rule from config/datasets.R. Unchanged if either is missing.
+add_rating_class <- function(df, high_rating) {
+  if (is.null(high_rating) || !"rating" %in% names(df)) return(df)
+  high <- high_rating(df$rating)
+  df$rating_class <- ifelse(is.na(high), NA_character_, ifelse(high, "high", "low"))
+  df
 }
 
 # ---------------------------------------------------------------------------
@@ -134,11 +145,13 @@ rewrite_reviews <- function(data, provider, instructions, batch_size = 20,
 #   dataset       "imdb" or "amazon_<Category>"
 #   provider      llm_provider() used to rewrite; NULL = skip the rewrite
 #   instructions  what the model should do to each review
+#   n_rows        sample size; NULL = the dataset's n_rows in config/datasets.R
 # Returns the clean data frame (also saved to 0_Data/1_Clean_Data/{dataset}.arrow).
 build_dataset <- function(dataset, provider = NULL, instructions = NULL, batch_size = 20,
-                          verbose = TRUE) {
+                          n_rows = NULL, verbose = TRUE) {
   check_packages(c("curl", "jsonlite", "arrow"))
   spec <- dataset_spec(dataset)
+  if (!is.null(n_rows)) spec$n_rows <- n_rows
   say <- function(...) if (verbose) message(...)
   log_file <- file.path(DATA_DIR, "3_Logs", paste0("log_build_", dataset, ".txt"))
 
@@ -155,7 +168,7 @@ build_dataset <- function(dataset, provider = NULL, instructions = NULL, batch_s
   say("== Sampling and cleaning ", dataset, " ==")
   n <- spec$n_rows
   raw <- load_raw_dataset(dataset, n = if (is.null(n)) NULL else ceiling(n * 1.2) + 20, seed = spec$seed)
-  clean <- clean_reviews(raw, spec$columns)
+  clean <- clean_reviews(raw, spec$columns, spec$high_rating)
   if (!is.null(n) && nrow(clean) > n) {
     set.seed(spec$seed)
     clean <- clean[sort(sample.int(nrow(clean), n)), , drop = FALSE]

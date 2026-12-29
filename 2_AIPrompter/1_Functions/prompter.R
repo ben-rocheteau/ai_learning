@@ -36,6 +36,24 @@ prompter_prompts <- function(priming = NULL, prompt_1, prompt_2) {
 
 .ap_msg <- function(role, content) list(role = role, content = content)
 
+# The first number from 0 to 100 in each text, e.g. "70", "70%" or "Probability: 72.5".
+# NA when there is none. Use it as run_prompter(extract = extract_probability).
+extract_probability <- function(text) {
+  vapply(as.character(text), function(t) {
+    if (is.na(t)) return(NA_real_)
+    nums <- suppressWarnings(as.numeric(regmatches(t, gregexpr("[0-9]+(\\.[0-9]+)?", t))[[1]]))
+    nums <- nums[!is.na(nums) & nums >= 0 & nums <= 100]
+    if (length(nums)) nums[[1]] else NA_real_
+  }, numeric(1), USE.NAMES = FALSE)
+}
+
+# rbind() that tolerates different columns (e.g. results saved by an older version).
+.ap_bind <- function(a, b) {
+  for (col in setdiff(names(b), names(a))) a[[col]] <- rep(NA, nrow(a))
+  for (col in setdiff(names(a), names(b))) b[[col]] <- rep(NA, nrow(b))
+  rbind(a, b[, names(a), drop = FALSE])
+}
+
 # Run the workflow over a data frame.
 #
 #   data         data frame, e.g. load_clean_data("amazon_All_Beauty"). Any columns:
@@ -51,12 +69,14 @@ prompter_prompts <- function(priming = NULL, prompt_1, prompt_2) {
 #   max_continuations  times to ask the model to continue a reply cut off by max_tokens
 #   max_consecutive_failures  stop after this many rows in a row fail
 #   delay        seconds to wait between requests (helps with low rate limits)
+#   extract      optional function applied to each response, e.g. extract_probability;
+#                its results go in the extracted_1 and extracted_2 columns
 #
 # Returns the results data frame (all rows of the run so far).
 run_prompter <- function(data, prompts, provider, run_id = NULL,
                          mode = c("single", "batch"), id_col = "id", dataset = NULL,
                          resume = TRUE, max_continuations = 1, max_consecutive_failures = 3,
-                         max_retries = AP_MAX_RETRIES, delay = 0, verbose = TRUE) {
+                         max_retries = AP_MAX_RETRIES, delay = 0, extract = NULL, verbose = TRUE) {
   mode <- match.arg(mode)
   stopifnot(inherits(prompts, "prompter_prompts"), inherits(provider, "llm_provider"))
   for (p in AP_REQUIRED_PACKAGES) {
@@ -204,6 +224,7 @@ run_prompter <- function(data, prompts, provider, run_id = NULL,
     row_values <- lapply(values, `[`, i)
     row <- c(list(id = ids[i]), row_values,
              list(response_1 = NA_character_, response_2 = NA_character_,
+                  extracted_1 = NA, extracted_2 = NA,
                   finish_1 = NA_character_, finish_2 = NA_character_,
                   status = "error", error = NA_character_, tokens_in = 0, tokens_out = 0,
                   model = provider$model, timestamp = format(Sys.time(), "%Y-%m-%d %H:%M:%S")))
@@ -223,6 +244,10 @@ run_prompter <- function(data, prompts, provider, run_id = NULL,
       row$tokens_in <- r1$tokens_in + r2$tokens_in
       row$tokens_out <- r1$tokens_out + r2$tokens_out
       row$status <- if (r1$truncated || r2$truncated) "truncated" else "ok"
+      if (!is.null(extract)) {
+        row$extracted_1 <- extract(r1$text)
+        row$extracted_2 <- extract(r2$text)
+      }
       if (mode == "batch") history <- c(history, exchange(i, r1$text, r2$text))
       "ok"
     },
@@ -238,7 +263,7 @@ run_prompter <- function(data, prompts, provider, run_id = NULL,
     }
 
     new_row <- as.data.frame(row, stringsAsFactors = FALSE)
-    results <- if (is.null(results)) new_row else rbind(results[results$id != ids[i], , drop = FALSE], new_row)
+    results <- if (is.null(results)) new_row else .ap_bind(results[results$id != ids[i], , drop = FALSE], new_row)
     save_now()
     n_new[row$status] <- n_new[row$status] + 1
     tokens <- tokens + c(row$tokens_in, row$tokens_out)

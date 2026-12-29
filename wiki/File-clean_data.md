@@ -9,6 +9,7 @@ Step 1: cleans a sample, has an LLM rewrite each review, and saves the clean dat
 | Function | Description |
 |---|---|
 | [`clean_reviews`](clean_reviews) | Keeps and renames the useful columns and tidies the review text. |
+| [`add_rating_class`](add_rating_class) | Adds a `rating_class` column: `"high"` or `"low"`. |
 | [`.rewrite_batch`](rewrite_batch) *(internal)* | Asks the model to rewrite one batch of reviews in a single JSON request. |
 | [`rewrite_reviews`](rewrite_reviews) | Rewrites every `review` into a new `transformed_review` column, several reviews per request, and can resume after a stop. |
 | [`build_dataset`](build_dataset) | Step 1 in one call: downloads, samples, cleans, rewrites and saves one dataset. |

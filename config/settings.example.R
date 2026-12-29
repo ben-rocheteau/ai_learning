@@ -1,0 +1,80 @@
+# Settings for build_dataset.R (step 1) and run_prompter.R (step 2).
+#
+# Don't edit this file: it is the template. The first time either script runs, it
+# copies this file to config/settings.R, which git ignores. Change your settings
+# there, so you never have to edit the code or risk committing your own settings.
+#
+# Any setting missing from config/settings.R falls back to the value here, so you
+# can also keep only the lines you change.
+#
+# To keep several sets of settings (e.g. one per model), save them as
+# config/settings_<name>.R (also ignored by git) and choose one:
+#   Rscript 2_AIPrompter/run_prompter.R config/settings_haiku.R
+#   or in R:  Sys.setenv(AI_LEARNING_SETTINGS = "config/settings_haiku.R")
+
+# ---- Both steps -----------------------------------------------------------------
+DATASET <- "amazon_All_Beauty"     # or "imdb", or any "amazon_<Category>"
+
+# ---- Step 1: build_dataset.R ----------------------------------------------------
+# Rows in the seeded sample. NULL = the default in config/datasets.R (1,000).
+# Changing it rebuilds the clean dataset with a different sample.
+N_ROWS <- NULL
+
+# The model that rewrites the reviews. Cheapest: Gemini Flash-Lite with several
+# reviews per request (free tier). llm_provider("mock") is a free offline dry run;
+# NULL skips the rewrite.
+REWRITER <- llm_provider("gemini", model = "gemini-flash-lite-latest",
+                         temperature = 0, seed = 42, max_tokens = 8192)
+
+REWRITE_INSTRUCTIONS <- paste(
+  "Paraphrase each customer review so that it keeps the same meaning, sentiment,",
+  "facts and level of detail, but uses different wording.",
+  "Keep roughly the same length. Do not add or remove information."
+)
+
+BATCH_SIZE <- 20                   # reviews per rewrite request
+
+# ---- Step 2: run_prompter.R -----------------------------------------------------
+RUN_ID <- "pilot_mock"             # names the results and log files; reuse it to resume
+MODE   <- "single"                 # "single": no history between rows
+                                   # "batch":  one conversation through all rows
+MAX_ROWS <- 20                     # only the first rows, for a pilot. NULL = every row.
+DELAY    <- 0                      # seconds between requests, if rate limits are hit
+
+# The model. "mock" is a free offline dry run: switch to a real one once it works.
+# Leave temperature unset: current Claude models (and some OpenAI ones) reject it.
+# max_tokens includes the model's hidden "thinking", so keep it generous.
+# The seed is ignored by Claude and Meta (their APIs have none).
+PROVIDER <- llm_provider("mock")
+# PROVIDER <- llm_provider("claude", seed = 42, max_tokens = 4096)
+# PROVIDER <- llm_provider("claude", model = "claude-haiku-5-5", seed = 42, max_tokens = 4096)
+# PROVIDER <- llm_provider("chatgpt", seed = 42, max_tokens = 4096)
+# PROVIDER <- llm_provider("gemini", seed = 42, max_tokens = 4096)
+# PROVIDER <- llm_provider("meta", max_tokens = 4096)              # Meta's Muse Spark
+# PROVIDER <- llm_provider("llama", seed = 42, max_tokens = 4096)  # Llama 3.3 via OpenRouter
+
+# [column] is replaced by that column's value for the row. Clean datasets have
+# [transformed_review], [review], [rating] and [rating_class] ("high" when the
+# rating is above 2.5 stars, otherwise "low"; for IMDB, positive or negative).
+PROMPTS <- prompter_prompts(
+  priming = paste(
+    "You will read customer reviews one at a time. For each review, estimate how likely",
+    "it is that the customer gave the product a high rating, meaning more than 2.5 out",
+    "of 5 stars. Always start your answer with a probability from 0 to 100, then explain",
+    "your reasoning in one sentence."
+  ),
+  prompt_1 = paste0(
+    "Review: [transformed_review]\n\n",
+    "How likely is it that this customer's rating was high (more than 2.5 stars)? ",
+    "Give a probability from 0 to 100."
+  ),
+  prompt_2 = paste(
+    "Our model thinks this customer's rating was [rating_class].",
+    "Taking that into account, how likely do you now think it is that the rating was",
+    "high (more than 2.5 stars)? Give a probability from 0 to 100."
+  )
+)
+
+# Pulls the number out of each response into extracted_1 and extracted_2:
+# the first number from 0 to 100 in the reply. NULL = don't extract anything.
+EXTRACT <- extract_probability

@@ -15,6 +15,11 @@
 .ap_request <- function(provider, messages, system = NULL, max_retries = AP_MAX_RETRIES,
                         verbose = TRUE, json = FALSE) {
   if (provider$format == "mock") return(.ap_mock_reply(provider, messages, system, json))
+  if (is.null(provider$api_key)) {
+    stop(.ap_condition("llm_fatal", paste0(
+      "No API key for ", provider$name, ". Add ", provider$key_env[1], "=... to config/api_keys.env ",
+      "(copy config/api_keys.example.env), then run the script again."), "auth"))
+  }
 
   req <- .ap_build_request(provider, messages, system, json)
   body <- jsonlite::toJSON(req$body, auto_unbox = TRUE, null = "null")

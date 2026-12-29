@@ -1,7 +1,34 @@
 # Configuration
 
 Settings live in files, not in the code you run: the `config/` folder at the root of the repo, and
-the two `config.R` helper files.
+the two `config.R` helper files. You never need to edit the scripts themselves.
+
+## Your settings
+
+Everything you choose for a run is in `config/settings.R`: the dataset, sample size, rewrite model,
+run ID, model, prompts and so on. Git ignores that file, so your settings can't be committed by
+accident.
+
+- The first time [build_dataset.R](Script-build_dataset) or [run_prompter.R](Script-run_prompter)
+  runs, it creates `config/settings.R` from the committed template `config/settings.example.R`.
+- Edit `config/settings.R`, then Source the script again.
+- Any setting missing from your file keeps the template's value, so you can also keep only the
+  lines you change. Settings added to the template later reach you the same way.
+
+To keep several sets of settings, e.g. one per model, save each as `config/settings_<name>.R`
+(also ignored by git) and choose one, from a terminal:
+
+```bash
+Rscript 2_AIPrompter/run_prompter.R config/settings_haiku.R
+```
+
+or in RStudio, before clicking **Source**:
+
+```r
+Sys.setenv(AI_LEARNING_SETTINGS = "config/settings_haiku.R")
+```
+
+The scripts load the file with [`load_settings`](load_settings).
 
 ## API keys
 
@@ -41,11 +68,13 @@ DATASETS <- list(
     columns = c(review = "text", rating = "rating", title = "title",
                 product_id = "parent_asin", verified_purchase = "verified_purchase",
                 helpful_vote = "helpful_vote"),
+    high_rating = function(rating) as.numeric(rating) > 2.5,   # 3, 4 or 5 stars
     n_rows = 1000,
     seed = 42
   ),
   imdb = list(
     columns = c(review = "review", rating = "sentiment"),
+    high_rating = function(rating) rating == "positive",
     n_rows = 1000,
     seed = 42
   )
@@ -55,7 +84,8 @@ DATASETS <- list(
 | Field | Meaning |
 |---|---|
 | `columns` | Columns to keep, as `new_name = "column in the raw data"`. `review` is required (it is rewritten); `rating` is used as `[rating]` in prompts. Everything else is dropped. |
-| `n_rows` | Size of the seeded random sample. `NULL` keeps every row, which is slow and costly for big Amazon categories. |
+| `high_rating` | A function of the rating: `TRUE` when it counts as high. It fills the `rating_class` column (`"high"` or `"low"`), used as `[rating_class]` in prompts. |
+| `n_rows` | Size of the seeded random sample. `NULL` keeps every row, which is slow and costly for big Amazon categories. `N_ROWS` in `config/settings.R` overrides it. |
 | `seed` | Seed for the sample, so the same rows are picked every time. |
 
 Every Amazon category (`amazon_All_Beauty`, `amazon_Software`, ...) uses the `amazon` entry. To add a
@@ -64,12 +94,12 @@ new kind of dataset, add an entry here, and teach [`raw_path`](raw_path) and
 
 ## Script settings
 
-The settings you change most often are at the top of each entry script:
+What each script reads from `config/settings.R`:
 
 | Script | Settings |
 |---|---|
-| [build_dataset.R](Script-build_dataset) | `DATASET`, `REWRITER` (model), `REWRITE_INSTRUCTIONS`, `BATCH_SIZE` |
-| [run_prompter.R](Script-run_prompter) | `DATASET`, `RUN_ID`, `MODE`, `PROVIDER` (model, temperature, seed, max tokens), `PROMPTS` |
+| [build_dataset.R](Script-build_dataset) | `DATASET`, `N_ROWS`, `REWRITER` (model), `REWRITE_INSTRUCTIONS`, `BATCH_SIZE` |
+| [run_prompter.R](Script-run_prompter) | `DATASET`, `RUN_ID`, `MODE`, `MAX_ROWS`, `DELAY`, `PROVIDER` (model, temperature, seed, max tokens), `PROMPTS`, `EXTRACT` |
 
 ## Default models and limits
 

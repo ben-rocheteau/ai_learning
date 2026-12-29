@@ -29,11 +29,13 @@ using `config/install_packages.R`.
 1. Copy `config/api_keys.example.env` to `config/api_keys.env` and fill in your keys
    (see [Configuration](Configuration#api-keys)).
 2. In RStudio, open `ai_learning.Rproj`.
-3. Open `1_Data_Cleaning/build_dataset.R`, choose `DATASET`, and click **Source**.
-4. Open `2_AIPrompter/run_prompter.R`, set the same dataset, a `RUN_ID`, the model and the prompts,
-   and click **Source**.
+3. Open `1_Data_Cleaning/build_dataset.R` and click **Source**. The first run creates
+   `config/settings.R` (git-ignored), where all your settings live: see
+   [Configuration](Configuration#your-settings). You never edit the scripts.
+4. Open `2_AIPrompter/run_prompter.R` and click **Source**. It starts with the free `mock` model
+   on 20 rows; choose a real model, a `RUN_ID` and `MAX_ROWS` in `config/settings.R`.
 
-Both scripts can first be tried for free with the offline `mock` model. From a terminal:
+From a terminal:
 
 ```bash
 Rscript 1_Data_Cleaning/build_dataset.R
@@ -50,7 +52,9 @@ ai_learning/
 ├── ai_learning.Rproj               RStudio project (sets the working directory to the repo)
 ├── README.md
 ├── config/
-│   ├── datasets.R                  dataset definitions: columns, sample size, seed
+│   ├── settings.example.R          template for your settings
+│   ├── settings.R                  your settings (git-ignored, created on first run)
+│   ├── datasets.R                  dataset definitions: columns, high-rating rule, sample size, seed
 │   ├── install_packages.R          installs missing R packages; run by the main scripts
 │   ├── api_keys.example.env        template for your API keys
 │   └── api_keys.env                your keys (git-ignored, you create it)
@@ -111,7 +115,7 @@ flowchart LR
     end
     subgraph S2[Step 2: run_prompter.R]
       C --> RP[run_prompter]
-      RP --> P0[priming] --> P1["prompt 1 [transformed_review]"] --> P2["prompt 2 [rating]"]
+      RP --> P0[priming] --> P1["prompt 1 [transformed_review]"] --> P2["prompt 2 [rating_class]"]
       P2 -->|next row| P1
       RP --> O[(2_Outputs/<br/>results_run_id.arrow)]
       RP --> L[(3_Logs/<br/>log_run_id.txt)]

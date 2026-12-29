@@ -28,5 +28,5 @@ writeLines(.ap_transcript(head(res, 2)))
 
 ## Related
 
-- **Calls:** none
+- **Calls:** [`%||%`](null-default-operator)
 - **Called by:** [`write_results`](write_results)

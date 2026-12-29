@@ -73,14 +73,17 @@ write_results <- function(results, file) {
 }
 
 .ap_transcript <- function(results) {
-  fixed <- c("id", "response_1", "response_2", "finish_1", "finish_2", "status", "error",
+  fixed <- c("id", "response_1", "response_2", "extracted_1", "extracted_2", "finish_1", "finish_2", "status", "error",
              "tokens_in", "tokens_out", "model", "timestamp")
   inputs <- setdiff(names(results), fixed)
   unlist(lapply(seq_len(nrow(results)), function(i) {
     r <- lapply(results[i, ], function(x) if (is.na(x)) "" else as.character(x))
     c(sprintf("==== id %s  [%s]  %s ====", r$id, r$status, r$model),
       unlist(lapply(inputs, function(col) c("", paste0("-- ", col, " --"), r[[col]]))),
-      "", "-- response 1 --", r$response_1, "", "-- response 2 --", r$response_2,
+      "", paste0("-- response 1 --", if (nzchar(r$extracted_1 %||% "")) paste0(" (extracted: ", r$extracted_1, ")")),
+      r$response_1,
+      "", paste0("-- response 2 --", if (nzchar(r$extracted_2 %||% "")) paste0(" (extracted: ", r$extracted_2, ")")),
+      r$response_2,
       if (nzchar(r$error)) c("", paste("-- error --", r$error)), "", "")
   }))
 }
