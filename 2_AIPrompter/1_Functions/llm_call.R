@@ -14,7 +14,7 @@
 # One HTTP call with retries. Returns the parsed reply (see .ap_parse_response).
 .ap_request <- function(provider, messages, system = NULL, max_retries = AP_MAX_RETRIES,
                         verbose = TRUE, json = FALSE) {
-  if (provider$name == "mock") return(.ap_mock_reply(provider, messages, system, json))
+  if (provider$format == "mock") return(.ap_mock_reply(provider, messages, system, json))
 
   req <- .ap_build_request(provider, messages, system, json)
   body <- jsonlite::toJSON(req$body, auto_unbox = TRUE, null = "null")

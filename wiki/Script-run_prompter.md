@@ -27,7 +27,7 @@ Rscript 2_AIPrompter/run_prompter.R
 | `DATASET` | `"amazon_All_Beauty"` | Clean dataset to load with [`load_clean_data`](load_clean_data). |
 | `RUN_ID` | `"amazon_beauty_claude_v1"` | Names the result and log files. Reuse it to resume; use a new one for a new experiment. |
 | `MODE` | `"single"` | `"single"` or `"batch"`; see below. |
-| `PROVIDER` | `llm_provider("claude", temperature = 0, seed = 42, max_tokens = 1024)` | API, model and reply settings: see [`llm_provider`](llm_provider). |
+| `PROVIDER` | `llm_provider("claude", seed = 42, max_tokens = 4096)` | API, model and reply settings: see [`llm_provider`](llm_provider). |
 | `PROMPTS` | `prompter_prompts(priming, prompt_1, prompt_2)` | The three prompts: see [`prompter_prompts`](prompter_prompts). |
 
 ## Prompts

@@ -6,18 +6,23 @@
 `%||%` <- function(a, b) if (is.null(a)) b else a
 
 # Create a provider: which API, which model, and how long replies may be.
-#   name        "claude", "chatgpt" or "gemini" (also "anthropic", "openai", "google"),
-#               or "mock" for a free offline dry run.
+#   name        "claude", "chatgpt", "gemini", "meta" (Muse Spark) or "llama" (Llama on
+#               OpenRouter); also "anthropic", "openai", "google", "muse", "openrouter".
+#               "mock" is a free offline dry run.
 #   model       model ID; NULL = the default in config.R.
-#   api_key     NULL = read from the environment variable in config.R
-#               (ANTHROPIC_API_KEY, OPENAI_API_KEY, GEMINI_API_KEY).
-#   max_tokens  maximum length of each reply, in tokens.
-#   temperature NULL = the provider's default. (Some OpenAI models only accept the default.)
-#   seed        integer sent with every request where the API supports it (Gemini,
-#               OpenAI); ignored by Claude, whose API has no seed. NULL = no seed.
-#   base_url    NULL = the official API. Set it for proxies or OpenAI-compatible
-#               servers (e.g. Ollama: "http://localhost:11434/v1" with name = "chatgpt").
-llm_provider <- function(name = "claude", model = NULL, api_key = NULL, max_tokens = 1024,
+#   api_key     NULL = read from the environment variable in config.R (ANTHROPIC_API_KEY,
+#               OPENAI_API_KEY, GEMINI_API_KEY, META_API_KEY, OPENROUTER_API_KEY).
+#   max_tokens  maximum length of each reply, in tokens. Current models "think" before
+#               answering and that counts too, so leave room: 4096 by default.
+#   temperature NULL = the provider's default. Leave it NULL for current Claude models and
+#               some OpenAI models: they reject any other value.
+#   seed        integer sent with every request where the API supports it (Gemini, OpenAI,
+#               OpenRouter); ignored by Claude and Meta. NULL = no seed.
+#   base_url    NULL = the official API. Set it for proxies or other OpenAI-compatible
+#               servers, e.g. Llama on your own computer with Ollama:
+#               llm_provider("llama", model = "llama3.3", base_url = "http://localhost:11434/v1",
+#                            api_key = "ollama")
+llm_provider <- function(name = "claude", model = NULL, api_key = NULL, max_tokens = 4096,
                          temperature = NULL, seed = NULL, base_url = NULL) {
   key <- tolower(name)
   key <- if (key %in% names(AP_PROVIDER_ALIASES)) AP_PROVIDER_ALIASES[[key]] else key
@@ -36,8 +41,15 @@ llm_provider <- function(name = "claude", model = NULL, api_key = NULL, max_toke
     api_key <- found[[1]]
   }
 
+  model <- model %||% cfg$model
+  if (key == "claude" && !is.null(temperature)) {
+    warning("Most current Claude models reject `temperature` and the request will fail. ",
+            "Leave temperature = NULL unless you use an older model that accepts it.", call. = FALSE)
+  }
+
   structure(list(
-    name = key, model = model %||% cfg$model, api_key = api_key,
+    name = key, format = cfg$format, model = model, api_key = api_key,
+    token_arg = cfg$token_arg, seed_supported = isTRUE(cfg$seed),
     max_tokens = as.integer(max_tokens), temperature = temperature,
     seed = if (is.null(seed)) NULL else as.integer(seed),
     base_url = sub("/+$", "", base_url %||% cfg$base_url)
@@ -48,7 +60,7 @@ print.llm_provider <- function(x, ...) {
   cat(sprintf("<llm_provider> %s, model %s, max_tokens %d%s%s\n", x$name, x$model, x$max_tokens,
               if (is.null(x$temperature)) "" else sprintf(", temperature %s", x$temperature),
               if (is.null(x$seed)) "" else sprintf(", seed %d%s", x$seed,
-                if (AP_SEED_SUPPORTED[[x$name]]) "" else " (not supported by this API)")))
+                if (x$seed_supported) "" else " (not supported by this API)")))
   invisible(x)
 }
 
@@ -62,8 +74,8 @@ print.llm_provider <- function(x, ...) {
 # ---------------------------------------------------------------------------
 
 .ap_build_request <- function(p, messages, system = NULL, json = FALSE) {
-  switch(p$name,
-    claude = list(
+  switch(p$format,
+    anthropic = list(
       url = paste0(p$base_url, "/messages"),
       headers = c(`x-api-key` = p$api_key, `anthropic-version` = "2023-06-01"),
       body = .ap_compact(list(
@@ -71,16 +83,20 @@ print.llm_provider <- function(x, ...) {
         temperature = p$temperature, messages = messages
       ))
     ),
-    chatgpt = list(
-      url = paste0(p$base_url, "/chat/completions"),
-      headers = c(Authorization = paste("Bearer", p$api_key)),
-      body = .ap_compact(list(
+    openai = {
+      body <- list(
         model = p$model,
         messages = c(if (!is.null(system)) list(list(role = "system", content = system)), messages),
-        max_completion_tokens = p$max_tokens, temperature = p$temperature, seed = p$seed,
+        temperature = p$temperature, seed = if (p$seed_supported) p$seed,
         response_format = if (json) list(type = "json_object")
-      ))
-    ),
+      )
+      body[[p$token_arg %||% "max_completion_tokens"]] <- p$max_tokens
+      list(
+        url = paste0(p$base_url, "/chat/completions"),
+        headers = c(Authorization = paste("Bearer", p$api_key)),
+        body = .ap_compact(body)
+      )
+    },
     gemini = list(
       url = sprintf("%s/models/%s:generateContent", p$base_url, p$model),
       headers = c(`x-goog-api-key` = p$api_key),
@@ -95,7 +111,7 @@ print.llm_provider <- function(x, ...) {
                                             responseMimeType = if (json) "application/json"))
       ))
     ),
-    stop("No request builder for provider ", p$name)
+    stop("No request builder for API format ", p$format)
   )
 }
 
@@ -107,8 +123,8 @@ print.llm_provider <- function(x, ...) {
 
 .ap_parse_response <- function(p, json) {
   num <- function(x) if (is.null(x)) 0 else as.numeric(x)
-  switch(p$name,
-    claude = {
+  switch(p$format,
+    anthropic = {
       texts <- vapply(Filter(function(b) identical(b$type, "text"), json$content %||% list()),
                       function(b) b$text, character(1))
       reason <- json$stop_reason %||% "unknown"
@@ -116,7 +132,7 @@ print.llm_provider <- function(x, ...) {
            finish = switch(reason, end_turn = , stop_sequence = "stop", max_tokens = "length", reason),
            tokens_in = num(json$usage$input_tokens), tokens_out = num(json$usage$output_tokens))
     },
-    chatgpt = {
+    openai = {
       choice <- json$choices[[1]] %||% list()
       msg <- choice$message %||% list()
       reason <- choice$finish_reason %||% "unknown"
@@ -143,7 +159,7 @@ print.llm_provider <- function(x, ...) {
              finish = switch(reason, STOP = "stop", MAX_TOKENS = "length", reason)),
         tokens)
     },
-    stop("No response parser for provider ", p$name)
+    stop("No response parser for API format ", p$format)
   )
 }
 

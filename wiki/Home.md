@@ -6,7 +6,7 @@ steps, on one dataset at a time:
 1. **Dataset generation** ([build_dataset.R](Script-build_dataset)): download a raw dataset, take a
    seeded sample, clean it, and have Gemini rewrite every review into a `transformed_review` column.
 2. **AI prompting** ([run_prompter.R](Script-run_prompter)): send a priming prompt, then for each
-   row a prompt about the review and a prompt about its rating, to Claude, ChatGPT or Gemini, and
+   row a prompt about the review and a prompt about its rating, to Claude, ChatGPT, Gemini or Meta (Muse Spark, or Llama via OpenRouter), and
    save every reply.
 
 ## Datasets
@@ -73,7 +73,7 @@ ai_learning/
 │   ├── run_prompter.R              step 2 entry point
 │   └── 1_Functions/
 │       ├── config.R                folders, default models, key loading, retry settings
-│       ├── providers.R             Claude / ChatGPT / Gemini / mock adapters
+│       ├── providers.R             Claude / OpenAI-format / Gemini / mock adapters
 │       ├── llm_call.R              one LLM call with retries and continuation
 │       ├── prompter.R              run_prompter(), prompt_one(), prompter_prompts()
 │       └── output.R                .arrow files, results, exports, logs
@@ -117,7 +117,7 @@ flowchart LR
       RP --> L[(3_Logs/<br/>log_run_id.txt)]
     end
     DL[download_amazon<br/>download_imdb] --> R
-    API{{Claude · ChatGPT · Gemini}} -.- RW
+    API{{Claude · ChatGPT · Gemini · Meta}} -.- RW
     API -.- RP
 ```
 
@@ -143,8 +143,9 @@ flowchart LR
 ## Reproducibility
 
 - Samples are seeded (`config/datasets.R`), and the same seed always picks the same rows.
-- Gemini accepts a seed, and ChatGPT accepts one on a best-effort basis. Claude's API has no seed, so use
-  `temperature = 0` there. Even with a seed, LLM replies are not guaranteed to be identical.
+- Gemini, ChatGPT and OpenRouter accept a seed on a best-effort basis; Claude's and Meta's APIs have none.
+  Even with a seed, LLM replies are not guaranteed to be identical. Leave `temperature` unset: current
+  Claude models reject it.
 - The settings of every build and run (model, prompts, seed, temperature, date) are written to the
   log and stored in the `.arrow` file.
 
@@ -158,7 +159,7 @@ flowchart LR
 | [`arrow`](https://cran.r-project.org/package=arrow) | `.arrow` clean datasets and results | yes |
 | [`rstudioapi`](https://cran.r-project.org/package=rstudioapi) | finding the repo when running a script line by line in RStudio | optional |
 | API key for Gemini | rewriting reviews in step 1 | for step 1 |
-| API key for Claude, ChatGPT or Gemini | step 2 | for step 2 |
+| API key for Claude, ChatGPT, Gemini, Meta or OpenRouter | step 2 | for step 2 |
 | Network access to `mcauleylab.ucsd.edu` / `www.kaggle.com` | raw data downloads | for downloading |
 
 ## More

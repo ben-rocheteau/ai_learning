@@ -94,7 +94,7 @@ run_prompter <- function(data, prompts, provider, run_id = NULL,
     run_id = run_id, dataset = dataset, mode = mode, provider = provider$name,
     model = provider$model, max_tokens = provider$max_tokens, temperature = provider$temperature,
     seed = provider$seed,
-    seed_note = if (!is.null(provider$seed) && !AP_SEED_SUPPORTED[[provider$name]]) "not supported by this API",
+    seed_note = if (!is.null(provider$seed) && !provider$seed_supported) "not supported by this API",
     priming = prompts$priming, prompt_1 = prompts$prompt_1, prompt_2 = prompts$prompt_2,
     columns_used = used, rows_in_data = nrow(data)
   )

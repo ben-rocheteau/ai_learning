@@ -42,38 +42,67 @@ local({
 #   Claude:  https://docs.anthropic.com/en/docs/about-claude/models
 #   OpenAI:  https://platform.openai.com/docs/models
 #   Gemini:  https://ai.google.dev/gemini-api/docs/models
+#   Meta:    https://ai.developer.meta.com/docs/models/
+#   Llama:   https://openrouter.ai/models?q=llama
+#
+# format     which request/reply shape the API uses: "anthropic", "openai" (OpenAI's
+#            chat completions, also used by Meta and OpenRouter), "gemini" or "mock".
+# token_arg  for "openai" format: the name of the reply-length setting it accepts.
+# seed       whether the API accepts a random seed. Claude's has none; others are
+#            "best effort", so replies are still not guaranteed to be identical.
 AP_PROVIDERS <- list(
   claude = list(
-    model    = "claude-sonnet-5-5",
+    format   = "anthropic",
+    model    = "claude-sonnet-5-6",            # cheaper: "claude-haiku-5-5"
     key_env  = "ANTHROPIC_API_KEY",
-    base_url = "https://api.anthropic.com/v1"
+    base_url = "https://api.anthropic.com/v1",
+    seed     = FALSE
   ),
   chatgpt = list(
-    model    = "gpt-5-mini",
+    format   = "openai",
+    model    = "gpt-6.1-terra",                # OpenAI's replacement for the retired gpt-5-mini
     key_env  = "OPENAI_API_KEY",
-    base_url = "https://api.openai.com/v1"
+    base_url = "https://api.openai.com/v1",
+    token_arg = "max_completion_tokens",
+    seed     = TRUE
   ),
   gemini = list(
+    format   = "gemini",
     model    = "gemini-flash-latest",          # Google's alias for the latest Flash model
                                                # (cheaper: "gemini-flash-lite-latest")
     key_env  = c("GEMINI_API_KEY", "GOOGLE_API_KEY"),
-    base_url = "https://generativelanguage.googleapis.com/v1beta"
+    base_url = "https://generativelanguage.googleapis.com/v1beta",
+    seed     = TRUE
+  ),
+  meta = list(                                 # Meta Model API: Meta's own Muse Spark models
+    format   = "openai",
+    model    = "muse-spark-1.1",
+    key_env  = c("META_API_KEY", "MODEL_API_KEY"),
+    base_url = "https://api.meta.ai/v1",
+    token_arg = "max_completion_tokens",
+    seed     = FALSE
+  ),
+  llama = list(                                # Meta's open Llama models, hosted by OpenRouter
+    format   = "openai",
+    model    = "meta-llama/llama-3.3-70b-instruct",
+    key_env  = "OPENROUTER_API_KEY",
+    base_url = "https://openrouter.ai/api/v1",
+    token_arg = "max_tokens",
+    seed     = TRUE
   ),
   mock = list(                                 # free, offline: echoes the prompt
+    format   = "mock",
     model    = "mock",
     key_env  = character(),
-    base_url = NA_character_
+    base_url = NA_character_,
+    seed     = TRUE
   )
 )
-
-# Which APIs accept a random seed. Claude's API has none; OpenAI's is "best effort".
-# Even with a seed, replies are not guaranteed to be identical between runs.
-AP_SEED_SUPPORTED <- c(claude = FALSE, chatgpt = TRUE, gemini = TRUE, mock = TRUE)
 
 # Other names accepted by llm_provider().
 AP_PROVIDER_ALIASES <- c(
   anthropic = "claude", openai = "chatgpt", gpt = "chatgpt", chat = "chatgpt",
-  google = "gemini"
+  google = "gemini", muse = "meta", openrouter = "llama"
 )
 
 # ---------------------------------------------------------------------------
