@@ -30,7 +30,8 @@ Rscript 2_AIPrompter/run_prompter.R
 Rscript 2_AIPrompter/run_prompter.R config/settings_haiku.R
 ```
 
-To look at the results afterwards: `View(results)`, or later `View(read_results("pilot_mock"))`.
+To look at the results afterwards: `View(results$mock)` (one model, by its name in `MODELS`), or
+later `View(read_results("pilot_mock"))`. `attr(results, "summary")` has the summary table.
 
 ## Settings
 
@@ -39,11 +40,12 @@ In `config/settings.R`:
 | Setting | Template value | Meaning |
 |---|---|---|
 | `DATASET` | `"amazon_All_Beauty"` | Clean dataset to load with [`load_clean_data`](load_clean_data). |
-| `RUN_ID` | `"pilot_mock"` | Names the result and log files. Reuse it to resume; use a new one for a new experiment. |
+| `RUN_ID` | `"pilot"` | Start of the result and log file names: each model's run is `RUN_ID` plus its name, e.g. `pilot_haiku`. Reuse it to resume; use a new one for a new experiment. |
 | `MODE` | `"single"` | `"single"` or `"batch"`; see below. |
 | `MAX_ROWS` | `20` | Only the first rows, for a pilot. `NULL` runs every row; raising it later under the same `RUN_ID` carries on from where the pilot stopped. |
 | `DELAY` | `0` | Seconds to wait between requests, if rate limits keep being hit. |
-| `PROVIDER` | `llm_provider("mock")` | API, model and reply settings: see [`llm_provider`](llm_provider). Commented lines in the template show each real model. |
+| `MODELS` | `list(mock = llm_provider("mock"))` | The models to test, each with a short name: see [`llm_provider`](llm_provider). Commented lines in the template list each real model. |
+| `PARALLEL` | `FALSE` | `FALSE` runs the models one after another; `TRUE` runs them all at the same time. See below. |
 | `PROMPTS` | the high-rating probability prompts | The three prompts: see [`prompter_prompts`](prompter_prompts). |
 | `EXTRACT` | `extract_probability` | Pulls a number out of each reply into `extracted_1` and `extracted_2`: see [`extract_probability`](extract_probability). `NULL` extracts nothing. |
 
@@ -106,7 +108,7 @@ printed and logged; rerun later to continue.
 | File | Contents |
 |---|---|
 | `0_Data/2_Outputs/results_{run_id}.arrow` | One row per data row: `id`, the columns the prompts used, `response_1`, `response_2`, `extracted_1`, `extracted_2` (the numbers pulled out of each reply), `finish_1`, `finish_2`, `status` (`ok` / `truncated` / `error`), `error`, `tokens_in`, `tokens_out`, `model`, `timestamp`. Settings and the priming reply are stored in the file. |
-| `0_Data/3_Logs/log_{run_id}.txt` | Date, model, prompts, seed and other settings for every start or resume, per-row failures, a summary, and why it stopped. |
+| `0_Data/3_Logs/log_{run_id}.txt` | Date, model, prompts, seed and other settings for every start or resume, a line per row, a summary, and why it stopped. |
 
 To look at the results, or export them:
 
@@ -116,10 +118,35 @@ View(res)
 write_results(res, "0_Data/2_Outputs/pilot_mock.csv")   # or .txt for a transcript
 ```
 
+## Several models
+
+Every model in `MODELS` gets the same rows and prompts, in its own run, using
+[`run_models`](run_models):
+
+```r
+MODELS <- list(
+  haiku = llm_provider("claude", model = "claude-haiku-5-5", seed = 42, max_tokens = 4096),
+  gpt   = llm_provider("chatgpt", seed = 42, max_tokens = 4096),
+  muse  = llm_provider("meta", max_tokens = 4096)
+)
+PARALLEL <- TRUE
+```
+
+- Each model's results and log are named `RUN_ID` plus its name: `results_pilot_haiku.arrow`,
+  `log_pilot_haiku.txt`, and so on. Each one resumes on its own.
+- A model that stops (out of credits, a bad key, no key) doesn't stop the others; the summary says
+  why it stopped.
+- At the end a summary table shows, for each model, the rows `ok`, `truncated` and `error`, and the
+  tokens used.
+- With `PARALLEL <- TRUE`, each model runs in its own R process. Different providers have separate
+  rate limits, so this is roughly as fast as the slowest model. Progress isn't shown in RStudio's
+  console then, but every row is written to the model's log file in `0_Data/3_Logs/`. From a
+  terminal, progress shows on screen too.
+
 ## Testing prompts on one row
 
 ```r
-one <- prompt_one(list(transformed_review = "Great value.", rating_class = "high"), PROMPTS, PROVIDER,
+one <- prompt_one(list(transformed_review = "Great value.", rating_class = "high"), PROMPTS, MODELS$mock,
                   extract = extract_probability)
 ```
 

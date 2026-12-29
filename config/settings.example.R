@@ -35,23 +35,35 @@ REWRITE_INSTRUCTIONS <- paste(
 BATCH_SIZE <- 20                   # reviews per rewrite request
 
 # ---- Step 2: run_prompter.R -----------------------------------------------------
-RUN_ID <- "pilot_mock"             # names the results and log files; reuse it to resume
+RUN_ID <- "pilot"                  # start of the results and log file names: each model's
+                                   # run is RUN_ID plus its name, e.g. pilot_haiku. Reuse to resume.
 MODE   <- "single"                 # "single": no history between rows
                                    # "batch":  one conversation through all rows
 MAX_ROWS <- 20                     # only the first rows, for a pilot. NULL = every row.
 DELAY    <- 0                      # seconds between requests, if rate limits are hit
 
-# The model. "mock" is a free offline dry run: switch to a real one once it works.
+# The models to test, each with a short name (letters, digits, _ . -). Every model
+# gets the same rows and prompts, in its own run named RUN_ID_<name>. List one model
+# or several. "mock" is a free offline dry run: switch to real ones once it works.
 # Leave temperature unset: current Claude models (and some OpenAI ones) reject it.
 # max_tokens includes the model's hidden "thinking", so keep it generous.
 # The seed is ignored by Claude and Meta (their APIs have none).
-PROVIDER <- llm_provider("mock")
-# PROVIDER <- llm_provider("claude", seed = 42, max_tokens = 4096)
-# PROVIDER <- llm_provider("claude", model = "claude-haiku-5-5", seed = 42, max_tokens = 4096)
-# PROVIDER <- llm_provider("chatgpt", seed = 42, max_tokens = 4096)
-# PROVIDER <- llm_provider("gemini", seed = 42, max_tokens = 4096)
-# PROVIDER <- llm_provider("meta", max_tokens = 4096)              # Meta's Muse Spark
-# PROVIDER <- llm_provider("llama", seed = 42, max_tokens = 4096)  # Llama 3.3 via OpenRouter
+MODELS <- list(
+  mock = llm_provider("mock")
+)
+# MODELS <- list(
+#   sonnet = llm_provider("claude", seed = 42, max_tokens = 4096),
+#   haiku  = llm_provider("claude", model = "claude-haiku-5-5", seed = 42, max_tokens = 4096),
+#   gpt    = llm_provider("chatgpt", seed = 42, max_tokens = 4096),
+#   gemini = llm_provider("gemini", seed = 42, max_tokens = 4096),
+#   muse   = llm_provider("meta", max_tokens = 4096),               # Meta's Muse Spark
+#   llama  = llm_provider("llama", seed = 42, max_tokens = 4096)    # Llama 3.3 via OpenRouter
+# )
+
+# FALSE: one model after another. TRUE: all at the same time, one R process per model
+# (faster; each provider has its own rate limits). Progress then shows only in a
+# terminal, but every model's log file is written either way.
+PARALLEL <- FALSE
 
 # [column] is replaced by that column's value for the row. Clean datasets have
 # [transformed_review], [review], [rating] and [rating_class] ("high" when the

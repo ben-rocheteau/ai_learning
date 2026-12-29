@@ -809,8 +809,39 @@ FUNCTIONS[["load_settings"]] <- list(
 2. otherwise the `AI_LEARNING_SETTINGS` environment variable;
 3. otherwise `config/settings.R`, which is created from `config/settings.example.R` the first time.
 
-The template is loaded first, then your file, so any setting your file doesn't define keeps the template's value. Relative paths are read from the repo folder. `config/settings*.R` files (except the template) are ignored by git. See [Configuration](Configuration#your-settings).)-",
+The template is loaded first, then your file, so any setting your file doesn't define keeps the template's value. A file that still sets a single `PROVIDER` (from before `MODELS`) has it turned into `MODELS`. Relative paths are read from the repo folder. `config/settings*.R` files (except the template) are ignored by git. See [Configuration](Configuration#your-settings).)-",
   example = r"-(load_settings()
 RUN_ID
 Sys.setenv(AI_LEARNING_SETTINGS = "config/settings_haiku.R"); load_settings())-"
+)
+
+FUNCTIONS[["run_models"]] <- list(
+  internal = FALSE,
+  summary = r"-(Runs the same rows and prompts on several models, one after another or all at once, one run each.)-",
+  args = c(data = r"-(Data frame, e.g. from [`load_clean_data`](load_clean_data).)-",
+           prompts = r"-(From [`prompter_prompts`](prompter_prompts).)-",
+           providers = r"-(Named list of [`llm_provider`](llm_provider), e.g. `list(haiku = llm_provider("claude", model = "claude-haiku-5-5"))`. Names may use letters, digits, `_`, `-` and `.`. A single provider also works.)-",
+           run_id = r"-(Start of each run's name: model `haiku` with `run_id = "pilot"` saves `results_pilot_haiku.arrow`.)-",
+           parallel = r"-(`FALSE` (default): one model after another. `TRUE`: all at the same time, one R process per model.)-",
+           verbose = r"-(Print progress and the summary.)-",
+           `...` = r"-(Passed to [`run_prompter`](run_prompter), e.g. `mode`, `dataset`, `delay`, `extract`.)-"),
+  value = r"-(Invisibly, a named list of results data frames, one per model. `attr(, "summary")` is a table with each model's `run_id`, rows `ok`, `truncated` and `error`, `tokens_in`, `tokens_out` and why it `stopped`.)-",
+  details = r"-(Each model's run resumes on its own, exactly as [`run_prompter`](run_prompter) does. A model that stops (out of credits, bad or missing key) or fails doesn't stop the others.
+
+In parallel, each model runs in a separate R process (`parallel::makeCluster`, which also works on Windows) that loads the project's functions first. Messages from those processes only show in a terminal, so follow progress in each run's log file, which gets a line per row. Different providers have separate rate limits, so running them side by side takes about as long as the slowest one.)-",
+  example = r"-(models <- list(a = llm_provider("mock"), b = llm_provider("mock", seed = 1))
+out <- run_models(load_clean_data("amazon_All_Beauty")[1:5, ], prompts, models,
+                  run_id = "try", parallel = TRUE)
+attr(out, "summary"))-"
+)
+
+FUNCTIONS[[".ap_run_job"]] <- list(
+  internal = TRUE,
+  summary = r"-(Runs one model's share of [`run_models`](run_models).)-",
+  args = c(job = r"-(List with `name`, `data`, `prompts`, `provider`, `run_id` and `args` (more arguments for [`run_prompter`](run_prompter)).)-",
+           verbose = r"-(Print progress.)-"),
+  value = r"-(The results data frame from [`run_prompter`](run_prompter). An unexpected error is returned as an empty data frame with the message in `attr(, "stopped")`, so the other models carry on.)-",
+  example = r"-(.ap_run_job(list(name = "mock", data = data.frame(id = 1, review = "ok"),
+                 prompts = prompter_prompts(NULL, "[review]", "Sure?"),
+                 provider = llm_provider("mock"), run_id = NULL, args = list())))-"
 )

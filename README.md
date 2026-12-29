@@ -156,9 +156,24 @@ View(load_clean_data("amazon_All_Beauty"))
 
 ## Step 2: prompt an LLM (`2_AIPrompter/`)
 
-Set the `RUN_ID`, model (`PROVIDER`), mode and prompts in `config/settings.R`, then
+Set the `RUN_ID`, models (`MODELS`), mode and prompts in `config/settings.R`, then
 open `2_AIPrompter/run_prompter.R` and Source it. The template starts with the free
 `mock` model and the first 20 rows (`MAX_ROWS`), so the first run costs nothing.
+
+`MODELS` is a named list, so one run can test several models on the same rows and
+prompts. Each model gets its own results and log, named `RUN_ID` plus the model's
+name, and a summary table is printed at the end. A model that runs out of credits
+doesn't stop the others. With `PARALLEL <- TRUE` they all run at the same time, one
+R process each:
+
+```r
+MODELS <- list(
+  haiku = llm_provider("claude", model = "claude-haiku-5-5", seed = 42, max_tokens = 4096),
+  gpt   = llm_provider("chatgpt", seed = 42, max_tokens = 4096),
+  muse  = llm_provider("meta", max_tokens = 4096)
+)
+PARALLEL <- TRUE   # results_pilot_haiku.arrow, results_pilot_gpt.arrow, ...
+```
 
 The default prompts ask how likely it is that the rating was high, tell the model what
 "our model" thinks (the true `rating_class`), and ask again. Prompts refer to columns
@@ -179,6 +194,8 @@ the full replies. The same functions work outside the script:
 provider <- llm_provider("claude", seed = 42)   # or "chatgpt", "gemini", "meta", "llama", "mock"
 results  <- run_prompter(load_clean_data("amazon_All_Beauty"), PROMPTS, provider,
                          run_id = "beauty_claude", extract = extract_probability)
+several  <- run_models(load_clean_data("amazon_All_Beauty"), PROMPTS, MODELS,
+                       run_id = "beauty", parallel = TRUE, extract = extract_probability)
 one <- prompt_one(list(transformed_review = "Great value.", rating_class = "high"), PROMPTS, provider)
 ```
 
