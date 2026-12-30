@@ -4,6 +4,7 @@
 
 - [build_dataset.R](Script-build_dataset) (step 1)
 - [run_prompter.R](Script-run_prompter) (step 2)
+- [analyze_results.R](Script-analyze_results) (step 3)
 - [setup_data.R](Script-setup_data) (bulk downloads)
 
 **Step 1: data cleaning**
@@ -143,6 +144,25 @@
 - [`.ap_parse_response`](ap_parse_response)
 - [`.ap_mock_reply`](ap_mock_reply)
 - [`.ap_classify_error`](ap_classify_error)
+
+</details>
+
+
+**Step 3: analysis**
+
+<details><summary>analysis.R</summary>
+
+- [File overview](File-analysis)
+- [`auc`](auc)
+- [`update_weight`](update_weight)
+- [`analysis_rows`](analysis_rows)
+- [`summarise_model`](summarise_model)
+- [`analyse_runs`](analyse_runs)
+- [`.an_png`](an_png)
+- [`.an_grid`](an_grid)
+- [`plot_first_vs_second`](plot_first_vs_second)
+- [`plot_measures`](plot_measures)
+- [`plot_by_stars`](plot_by_stars)
 
 </details>
 

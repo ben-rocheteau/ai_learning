@@ -100,6 +100,7 @@ What each script reads from `config/settings.R`:
 |---|---|
 | [build_dataset.R](Script-build_dataset) | `DATASET`, `N_ROWS`, `REWRITER` (model), `REWRITE_INSTRUCTIONS`, `BATCH_SIZE` |
 | [run_prompter.R](Script-run_prompter) | `DATASET`, `RUN_ID`, `MODE`, `MAX_ROWS`, `DELAY`, `MODELS` (each model's temperature, seed, max tokens), `PARALLEL`, `PROMPTS`, `EXTRACT` |
+| [analyze_results.R](Script-analyze_results) | uses `DATASET`, `RUN_ID` and the names in `MODELS`; `SPEND` (optional dollars per model, for cost per row) |
 
 ## Default models and limits
 

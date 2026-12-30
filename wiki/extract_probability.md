@@ -34,4 +34,4 @@ extract_probability(c("70", "I'd say 85%.", "Probability: 72.5", "no idea"))
 ## Related
 
 - **Calls:** none
-- **Called by:** no other function (you call it directly)
+- **Called by:** [`analysis_rows`](analysis_rows)
