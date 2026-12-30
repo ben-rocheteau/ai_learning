@@ -1,0 +1,253 @@
+% Progress update: code base, the first multi-model experiment and its results.
+% Build: latexmk -pdf experiment_dec2026.tex   (from docs/slides/)
+% Figure fig/first_vs_second.png is drawn from 0_Data/4_Analysis/test/rows.csv.
+\documentclass[aspectratio=169,10pt]{beamer}
+\usetheme[progressbar=frametitle, numbering=fraction]{metropolis}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{booktabs}
+\usepackage{tikz}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+\usetikzlibrary{positioning, arrows.meta}
+
+\definecolor{accent}{HTML}{1F6F8B}
+\definecolor{soft}{HTML}{E8F1F4}
+\definecolor{toldhigh}{HTML}{257DE0}
+\definecolor{toldlow}{HTML}{F47230}
+\definecolor{ink2}{HTML}{666666}
+\setbeamercolor{frametitle}{bg=accent}
+\setbeamercolor{progress bar}{fg=accent!60}
+\setbeamercolor{alerted text}{fg=accent}
+
+\newcommand{\code}[1]{\texttt{#1}}
+\newcommand{\fnote}[1]{{\scriptsize\color{ink2}#1}}
+
+\title{ai\_learning}
+\subtitle{Progress update: first multi-model experiment}
+\date{30 December 2026}
+
+\tikzset{
+  box/.style={draw=accent, fill=soft, rounded corners=3pt, minimum height=9mm,
+              text width=3.3cm, align=center, font=\small, inner sep=4pt},
+  arr/.style={-{Stealth[length=2mm]}, accent, thick},
+  prompt/.style={draw=accent, fill=soft, rounded corners=3pt, text width=0.88\textwidth,
+                 font=\footnotesize, inner sep=5pt, align=left}}
+
+\begin{document}
+
+\maketitle
+
+% ---------------------------------------------------------------------------
+\begin{frame}{Code base: a three-step pipeline in R}
+  \centering
+  \vspace{-4pt}
+  \begin{tikzpicture}[node distance=9mm]
+    \node[box] (s1) {\textbf{1. Build dataset}\\[1pt]\footnotesize seeded sample, cleaning,\\ Gemini rewrites reviews};
+    \node[box, right=of s1] (s2) {\textbf{2. Prompt LLMs}\\[1pt]\footnotesize priming + 2 prompts per row,\\ several models at once};
+    \node[box, right=of s2] (s3) {\textbf{3. Analyse}\\[1pt]\footnotesize accuracy, updating,\\ time, cost, charts};
+    \draw[arr] (s1) -- (s2);
+    \draw[arr] (s2) -- (s3);
+  \end{tikzpicture}
+  \vspace{8pt}
+  \raggedright
+  \begin{itemize}\small
+    \item \alert{6 providers}: Claude, ChatGPT, Gemini, Meta (Muse Spark), Llama via OpenRouter, offline mock
+    \item \alert{No code edits to run}: all settings and keys in git-ignored files
+    \item \alert{Models run in parallel}, one R process each; one failing doesn't stop the others
+    \item \alert{Robust}: retries rate limits, continues cut-off replies, resumes after a stop
+    \item Data kept out of git; wiki generated from the code; 65 automated checks
+  \end{itemize}
+  \vspace{2pt}
+\end{frame}
+
+% ---------------------------------------------------------------------------
+\begin{frame}{Experiment: design}
+  \begin{columns}[T]
+    \column{0.44\textwidth}
+      \begin{itemize}\small
+        \item \alert{Data}: 1,000 Amazon reviews (All\_Beauty), seeded sample, rewritten by Gemini Flash-Lite
+        \item \alert{Task}: probability that the rating was \alert{high} ($>$2.5 stars); 80\% were high
+        \item Then told what ``\alert{our model}'' thinks (the true answer) and asked again
+        \item Same rows and prompts for every model; \$10 credit per provider
+        \item All six models \alert{run in parallel}
+      \end{itemize}
+    \column{0.52\textwidth}
+      \small
+      \begin{tabular}{@{}ll@{}}
+        \toprule
+        Name & Model \\
+        \midrule
+        sonnet & \code{claude-sonnet-5-6} \\
+        haiku  & \code{claude-haiku-5-5} \\
+        gpt    & \code{gpt-6.1-terra} \\
+        gemini & \code{gemini-flash-latest} \\
+        muse   & \code{muse-spark-1.1} (Meta) \\
+        llama  & Llama 3.3 70B (OpenRouter) \\
+        \bottomrule
+      \end{tabular}
+  \end{columns}
+\end{frame}
+
+% ---------------------------------------------------------------------------
+\begin{frame}{The prompts}
+  \centering
+  \begin{tikzpicture}[node distance=2mm]
+    \node[prompt] (p0) {\textbf{Priming} (once)\\ You will read customer reviews one at a time. For each review, estimate how likely
+      it is that the customer gave the product a high rating, meaning more than 2.5 out of 5 stars.
+      Always start your answer with a probability from 0 to 100, then explain your reasoning in one sentence.};
+    \node[prompt, below=of p0] (p1) {\textbf{Prompt 1} (each review)\\ Review: \code{[transformed\_review]}\\
+      How likely is it that this customer's rating was high (more than 2.5 stars)? Give a probability from 0 to 100.};
+    \node[prompt, below=of p1] (p2) {\textbf{Prompt 2} (same conversation)\\ Our model thinks this customer's rating was \code{[rating\_class]}.
+      Taking that into account, how likely do you now think it is that the rating was high (more than 2.5 stars)?
+      Give a probability from 0 to 100.};
+  \end{tikzpicture}
+  \\[3pt]
+  \raggedright\fnote{The first number in each reply is extracted automatically; all 5,971 rows parsed.}
+\end{frame}
+
+% ---------------------------------------------------------------------------
+\begin{frame}{Run times: parallel runs took 2 h 05 instead of 6 h 10}
+  \begin{columns}[c]
+    \column{0.58\textwidth}
+      \begin{tikzpicture}
+        \begin{axis}[
+            xbar, width=\linewidth, height=5.6cm, bar width=8pt,
+            xmin=0, xmax=160, axis x line*=bottom, axis y line*=left,
+            symbolic y coords={llama,muse,gemini,gpt,haiku,sonnet}, ytick=data,
+            y tick label style={font=\small}, x tick label style={font=\scriptsize, color=ink2},
+            xlabel={Minutes for 1,000 rows}, xlabel style={font=\scriptsize, color=ink2},
+            nodes near coords, nodes near coords align={horizontal},
+            nodes near coords style={font=\scriptsize, anchor=west},
+            point meta=explicit symbolic, xmajorgrids, major grid style={black!10},
+            enlarge y limits=0.12]
+          \addplot[fill=accent, draw=none] coordinates {
+            (43.0,sonnet) [43 min]
+            (39.1,haiku)  [39 min]
+            (47.2,gpt)    [47 min]
+            (125.4,gemini)[125 min]
+            (95.4,muse)   [93 min*]
+            (21.7,llama)  [22 min]};
+        \end{axis}
+      \end{tikzpicture}
+    \column{0.40\textwidth}
+      \begin{itemize}\small
+        \item All six started at \alert{17:22}; the last finished at 19:27
+        \item One after another: \alert{$\approx$6 h 10}
+        \item 1.3--7.5 s per row; \alert{Gemini} slowest, \alert{Llama} fastest
+        \item Slow models are the ones that \alert{think} most (next slide)
+      \end{itemize}
+      \vspace{4pt}
+      \fnote{* Muse ran out of credit after 971 rows (92.6 min); bar scaled to 1,000.}
+  \end{columns}
+\end{frame}
+
+% ---------------------------------------------------------------------------
+\begin{frame}{Costs: a 50$\times$ spread for the same task}
+  \centering
+  \begin{tabular}{@{}lrrrr@{}}
+    \toprule
+    Model & Cost per 1,000 rows & Rows per \$10 & Output tokens / row & Input tokens / row \\
+    \midrule
+    sonnet & \$3.22  & 3,100  & 174   & 674 \\
+    haiku  & \alert{\$0.21} & \alert{47,600} & 266 & 695 \\
+    gpt    & \$0.73  & 13,700 & 66    & 409 \\
+    gemini & \$0.53  & 18,900 & 662   & 424 \\
+    muse   & \$10.63 & 940    & \alert{2,372} & 457 \\
+    llama  & \$0.41  & 24,400 & 79    & 482 \\
+    \bottomrule
+  \end{tabular}
+  \vfill
+  \raggedright
+  \begin{itemize}\small
+    \item Output is mostly \alert{hidden ``thinking''}: Muse writes $\sim$2,400 tokens per row for a one-sentence answer
+    \item Token counts in our results match the bills, so future runs can be costed in advance
+  \end{itemize}
+  \fnote{Spend from each provider's billing page, including the 20-row pilots. Muse: \$10.32 for 971 rows.}
+\end{frame}
+
+% ---------------------------------------------------------------------------
+\begin{frame}{First guess: all models read the reviews equally well}
+  \begin{columns}[T]
+    \column{0.48\textwidth}
+      \small
+      \begin{tabular}{@{}lrr@{}}
+        \toprule
+        Model & AUC & Accuracy \\
+        \midrule
+        sonnet & 0.98 & 94\% \\
+        haiku  & 0.98 & 92\% \\
+        gpt    & 0.98 & 94\% \\
+        gemini & 0.99 & 93\% \\
+        muse   & 0.98 & 92\% \\
+        llama  & 0.97 & 92\% \\
+        \bottomrule
+      \end{tabular}
+    \column{0.48\textwidth}
+      \begin{itemize}\small
+        \item Always saying ``high'' would score \alert{80\%}
+        \item Errors are mostly \alert{3-star} reviews: average first guess 43--52, on the fence
+        \item Price buys little accuracy: Haiku is within 2 points of Sonnet
+      \end{itemize}
+  \end{columns}
+  \vfill
+  \fnote{AUC: chance that a random high review gets a higher guess than a random low one (0.5 = chance). Accuracy: guess on the right side of 50.}
+\end{frame}
+
+% ---------------------------------------------------------------------------
+\begin{frame}{Updating: how each model reacts to ``our model''}
+  \centering
+  \includegraphics[width=0.93\textwidth]{fig/first_vs_second.png}\\[2pt]
+  {\small\textcolor{toldhigh}{$\bullet$} told high \quad \textcolor{toldlow}{$\bullet$} told low \quad
+   \fnote{dashed line: no change}}
+\end{frame}
+
+% ---------------------------------------------------------------------------
+\begin{frame}{Updating: Llama and Gemini defer, Haiku and Sonnet hold firm}
+  \centering
+  \small
+  \begin{tabular}{@{}lrrrrr@{}}
+    \toprule
+    & \multicolumn{3}{c}{When its first guess disagreed} & \multicolumn{2}{c}{Bayesian fit (log-odds)} \\
+    \cmidrule(lr){2-4}\cmidrule(l){5-6}
+    Model & Rows & Gap closed & Switched side & $b$ (Bayes = 1) & Trust in ``our model'' \\
+    \midrule
+    sonnet & 58 & 0.19 & 10\% & 0.90 & 65\% \\
+    haiku  & 82 & 0.09 & 16\% & \alert{0.94} & 60\% \\
+    gpt    & 63 & 0.25 & 35\% & 0.83 & 71\% \\
+    gemini & 66 & 0.40 & 59\% & 0.79 & 77\% \\
+    muse   & 74 & 0.12 & 20\% & \alert{0.94} & 72\% \\
+    llama  & 75 & \alert{0.50} & \alert{69\%} & 0.63 & \alert{87\%} \\
+    \bottomrule
+  \end{tabular}
+  \vfill
+  \raggedright
+  \begin{itemize}\small
+    \item No model moved away from ``our model''; most move more when told \alert{low} than \alert{high}
+    \item \alert{Haiku and Muse} update closest to Bayes' rule in shape; the others overreact when surprised
+  \end{itemize}
+  \fnote{Gap closed: median share of the distance to 0/100 covered by the second guess. Fit: logit(second) = $b$ logit(first) + shift; trust = accuracy implied by the shift. The prompt never states how reliable ``our model'' is, so only the shape can be tested.}
+\end{frame}
+
+% ---------------------------------------------------------------------------
+\begin{frame}{Takeaways and next steps}
+  \begin{columns}[T]
+    \column{0.50\textwidth}
+      \alert{Takeaways}
+      \begin{itemize}\small
+        \item Accuracy is a wash: AUC 0.97--0.99 for all
+        \item Cost varies 50$\times$, driven by hidden thinking
+        \item Parallel runs cut 6 h to 2 h
+        \item Deference varies widely: Llama/Gemini defer, Haiku/Sonnet/Muse hold firm
+      \end{itemize}
+    \column{0.46\textwidth}
+      \alert{Next}
+      \begin{itemize}\small
+        \item State ``our model's'' reliability and make it \alert{sometimes wrong}: a true test of Bayesian updating
+        \item Other datasets (IMDB, more Amazon categories)
+        \item Repeat runs to measure run-to-run variation
+      \end{itemize}
+  \end{columns}
+\end{frame}
+
+\end{document}
