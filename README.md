@@ -44,7 +44,7 @@ KAGGLE_KEY=...
 0_Data/1_Clean_Data/   {dataset}.arrow
 0_Data/2_Outputs/      results_{run_id}.arrow
 0_Data/3_Logs/         log_build_{dataset}.txt, log_{run_id}.txt
-0_Data/4_Analysis/     {RUN_ID}/summary.csv, rows.csv and charts
+0_Data/4_Analysis/     {RUN_ID}/summary.csv, by_stars.csv, rows.csv and charts
 ```
 
 ## Data setup
@@ -158,6 +158,20 @@ positive/negative sentiment, and positive counts as high.
 View(load_clean_data("amazon_All_Beauty"))
 ```
 
+### Alternative: a stratified dataset
+
+`1_Data_Cleaning/build_stratified_dataset.R` builds a dataset sampled by star rating,
+from one or more raw datasets, instead of a simple random sample. By default it uses a
+**Neyman allocation** on the first guesses of an earlier run (`STRAT_PILOT`, e.g. the
+test run): stars where the models' answers vary more get more rows. On the test run,
+that's 120 / 68 / 192 / 153 / 467 rows for 1–5 stars, against 147 / 50 / 90 / 115 / 598
+in a random sample. Other options: `"proportional"`, `"equal"`, or your own counts.
+
+Set the `STRAT_*` settings in `config/settings.R`, Source the script, then set
+`DATASET <- STRAT_NAME` for steps 2 and 3. Each row has a `weight` (its star's population
+share over its sample share), and step 3 uses it, so overall figures still describe the
+population. See the [wiki page](https://github.com/ben-rocheteau/ai_learning/wiki/Script-build_stratified_dataset).
+
 ## Step 2: prompt an LLM (`2_AIPrompter/`)
 
 Set the `RUN_ID`, models (`MODELS`), mode and prompts in `config/settings.R`, then
@@ -240,7 +254,8 @@ are skipped), prints a summary and saves to `0_Data/4_Analysis/{RUN_ID}/`:
 
 | File | What's in it |
 |---|---|
-| `summary.csv` | one row of measures per model (below) |
+| `summary.csv` | one row of measures per model (below); weighted if `DATASET` is stratified |
+| `by_stars.csv` | the same measures for each star rating |
 | `rows.csv` | every row: model, id, right answer, first and second guess, how far it moved |
 | `first_vs_second.png` | first guess against second guess, one panel per model |
 | `measures.png` | ranking, accuracy and updating, all models side by side |
@@ -290,6 +305,7 @@ config/
 0_Data/                         # local data (git-ignored), see "Data folders"
 1_Data_Cleaning/
   build_dataset.R               # step 1 entry point: raw -> clean .arrow
+  build_stratified_dataset.R    # step 1 alternative: stratified sample, Neyman allocation
   setup_data.R                  # optional: bulk downloads with the interactive menu
   1_Functions/
     config.R                    # paths, URLs, category list
@@ -297,6 +313,7 @@ config/
     download_imdb.R             # IMDB 50K downloader (Kaggle)
     load_data.R                 # raw / clean loaders, seeded sampling
     clean_data.R                # cleaning, Gemini rewrite, build_dataset()
+    stratified.R                # pilot spreads, allocations, build_stratified_dataset()
     utils.R                     # download, size lookup, prompt and argument helpers
 2_AIPrompter/
   run_prompter.R                # step 2 entry point

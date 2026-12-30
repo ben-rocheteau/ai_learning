@@ -9,6 +9,8 @@ Step 3: measures how good each model's first guess is and how far its second gue
 | Function | Description |
 |---|---|
 | [`auc`](auc) | Area under the ROC curve: how well a score ranks positives above negatives. |
+| [`.wmean`](wmean) *(internal)* | Weighted mean, ignoring NAs. |
+| [`.wmedian`](wmedian) *(internal)* | Weighted median, ignoring NAs. |
 | [`update_weight`](update_weight) | How much of the way toward what it was told the second guess moved. |
 | [`analysis_rows`](analysis_rows) | Reads one run's results and tidies them for analysis. |
 | [`summarise_model`](summarise_model) | One row of measures for one model. |

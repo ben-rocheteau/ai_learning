@@ -100,6 +100,7 @@ ai_learning/
 | File | Purpose |
 |---|---|
 | [build_dataset.R](Script-build_dataset) | Step 1: builds one clean dataset. |
+| [build_stratified_dataset.R](Script-build_stratified_dataset) | Step 1, alternative: a stratified sample (Neyman allocation by default) from one or more raw datasets. |
 | [run_prompter.R](Script-run_prompter) | Step 2: runs the prompts over a clean dataset. |
 | [analyze_results.R](Script-analyze_results) | Step 3: analyses the results of every model. |
 | [setup_data.R](Script-setup_data) | Optional: downloads several raw datasets at once. |

@@ -47,4 +47,4 @@ attr(out, "rewrite")$failed
 ## Related
 
 - **Calls:** [`%||%`](null-default-operator), [`read_arrow`](read_arrow), [`write_arrow`](write_arrow), [`.rewrite_batch`](rewrite_batch)
-- **Called by:** [`build_dataset`](build_dataset)
+- **Called by:** [`.rewrite_and_save`](rewrite_and_save)

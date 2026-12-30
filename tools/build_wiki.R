@@ -13,6 +13,7 @@
 REPO_URL <- "https://github.com/ben-rocheteau/ai_learning/blob/main"
 HAND_WRITTEN <- c("Home", "Configuration", "_Footer")   # plus every Script-* page
 SCRIPTS <- c("1_Data_Cleaning/build_dataset.R" = "Script-build_dataset",
+             "1_Data_Cleaning/build_stratified_dataset.R" = "Script-build_stratified_dataset",
              "2_AIPrompter/run_prompter.R" = "Script-run_prompter",
              "1_Data_Cleaning/setup_data.R" = "Script-setup_data",
              "3_Analysis/analyze_results.R" = "Script-analyze_results")
@@ -156,6 +157,7 @@ write_page("Functions", index)
 side <- c("**[Home](Home)** · [Configuration](Configuration) · [All functions](Functions)", "",
           "**Scripts you run**", "",
           "- [build_dataset.R](Script-build_dataset) (step 1)",
+          "- [build_stratified_dataset.R](Script-build_stratified_dataset) (step 1, stratified)",
           "- [run_prompter.R](Script-run_prompter) (step 2)",
           "- [analyze_results.R](Script-analyze_results) (step 3)",
           "- [setup_data.R](Script-setup_data) (bulk downloads)", "")

@@ -24,14 +24,31 @@ AN_INK_2 <- "#666666"
 AN_GRID <- "#e6e6e6"
 
 # Area under the ROC curve: chance that a random positive scores above a random
-# negative, ties counting half. NA if either group is empty.
-auc <- function(score, positive) {
-  ok <- !is.na(score) & !is.na(positive)
-  score <- score[ok]; positive <- as.logical(positive[ok])
-  n_pos <- sum(positive); n_neg <- sum(!positive)
-  if (n_pos == 0 || n_neg == 0) return(NA_real_)
-  r <- rank(score)
-  (sum(r[positive]) - n_pos * (n_pos + 1) / 2) / (n_pos * n_neg)
+# negative, ties counting half. NA if either group is empty. With weights, each
+# pair counts by the product of its weights.
+auc <- function(score, positive, weight = NULL) {
+  if (is.null(weight)) weight <- rep(1, length(score))
+  ok <- !is.na(score) & !is.na(positive) & !is.na(weight)
+  score <- score[ok]; positive <- as.logical(positive[ok]); weight <- weight[ok]
+  w_pos <- sum(weight[positive]); w_neg <- sum(weight[!positive])
+  if (w_pos == 0 || w_neg == 0) return(NA_real_)
+  # For each positive: weight of negatives scored lower, plus half those tied.
+  neg_s <- score[!positive]; neg_w <- weight[!positive]
+  o <- order(neg_s); neg_s <- neg_s[o]; cum <- c(0, cumsum(neg_w[o]))
+  p_s <- score[positive]
+  below <- cum[findInterval(p_s, neg_s, left.open = TRUE) + 1]
+  upto <- cum[findInterval(p_s, neg_s) + 1]
+  sum(weight[positive] * (below + (upto - below) / 2)) / (w_pos * w_neg)
+}
+
+# Weighted mean and median, ignoring NAs.
+.wmean <- function(x, w) { ok <- !is.na(x) & !is.na(w); if (!any(ok)) NA_real_ else sum(x[ok] * w[ok]) / sum(w[ok]) }
+.wmedian <- function(x, w) {
+  ok <- !is.na(x) & !is.na(w)
+  if (!any(ok)) return(NA_real_)
+  x <- x[ok]; w <- w[ok]; o <- order(x); x <- x[o]; cw <- cumsum(w[o]) / sum(w)
+  i <- which(cw >= 0.5)[1]
+  if (isTRUE(all.equal(cw[i], 0.5)) && i < length(x)) (x[i] + x[i + 1]) / 2 else x[i]
 }
 
 # Share of the distance from the first guess to what the model was told (100 for
@@ -71,10 +88,15 @@ analysis_rows <- function(run_id, model = run_id) {
 
 # Summary measures for one model's tidy rows (from analysis_rows), one row.
 # spend: dollars spent on this model's run, optional.
+# With a weight column (stratified datasets), the quality measures are weighted so
+# they describe the population; counts, tokens and cost are not.
 summarise_model <- function(rows, spend = NA_real_) {
   y <- rows$high
   p1 <- rows$first; p2 <- rows$second
-  brier <- function(p) mean((p / 100 - y)^2, na.rm = TRUE)
+  w <- if ("weight" %in% names(rows)) rows$weight else rep(1, nrow(rows))
+  w[is.na(w)] <- 1
+  wm <- function(x) .wmean(as.numeric(x), w)
+  brier <- function(p) wm((p / 100 - y)^2)
   right_side <- ifelse(p1 == 50, 0.5, as.numeric((p1 > 50) == y))
   target <- ifelse(y, 100, 0)
   moved <- !is.na(p1) & !is.na(p2) & p1 != target
@@ -84,14 +106,14 @@ summarise_model <- function(rows, spend = NA_real_) {
   data.frame(
     model = rows$model[1], run_id = rows$run_id[1], rows = n,
     parsed_first = mean(!is.na(p1)), parsed_second = mean(!is.na(p2)),
-    share_high = mean(y, na.rm = TRUE),
-    mean_first_high = mean(p1[y], na.rm = TRUE), mean_first_low = mean(p1[!y], na.rm = TRUE),
-    auc_first = auc(p1, y), accuracy_first = mean(right_side, na.rm = TRUE),
+    share_high = wm(y),
+    mean_first_high = .wmean(p1[y], w[y]), mean_first_low = .wmean(p1[!y], w[!y]),
+    auc_first = auc(p1, y, w), accuracy_first = wm(right_side),
     brier_first = brier(p1), brier_second = brier(p2),
-    update_told_high = stats::median(rows$update[y], na.rm = TRUE),
-    update_told_low = stats::median(rows$update[!y], na.rm = TRUE),
-    adopted = mean(abs(p2 - target) <= 5, na.rm = TRUE),
-    moved_away = if (any(moved)) mean(((p2 - p1) * (target - p1) < 0)[moved]) else NA_real_,
+    update_told_high = .wmedian(rows$update[y], w[y]),
+    update_told_low = .wmedian(rows$update[!y], w[!y]),
+    adopted = wm(abs(p2 - target) <= 5),
+    moved_away = if (any(moved)) .wmean(as.numeric((p2 - p1) * (target - p1) < 0)[moved], w[moved]) else NA_real_,
     tokens_in_per_row = mean(rows$tokens_in, na.rm = TRUE),
     tokens_out_per_row = mean(rows$tokens_out, na.rm = TRUE),
     minutes = minutes,
@@ -104,9 +126,12 @@ summarise_model <- function(rows, spend = NA_real_) {
 #   name   folder for the outputs: 0_Data/4_Analysis/{name}/
 #   spend  optional named numeric: dollars spent per model, e.g. c(haiku = 0.20)
 #   stars  optional data frame with id and rating (e.g. load_clean_data(DATASET)),
-#          for the chart of first guesses by star rating
-# Saves summary.csv, rows.csv and the charts; returns the summary (invisibly
-# with the tidy rows in attr(, "rows")). Runs without a results file are skipped.
+#          for the chart of first guesses by star rating and the per-star summary.
+#          If it has a weight column (a stratified dataset), the summary measures
+#          are weighted, so they describe the population, not the rebalanced sample.
+# Saves summary.csv, by_stars.csv (one row per model and star rating), rows.csv and
+# the charts; returns the summary (invisibly with the tidy rows in attr(, "rows")).
+# Runs without a results file are skipped.
 analyse_runs <- function(runs, name, spend = NULL, stars = NULL, charts = TRUE, verbose = TRUE) {
   if (is.null(names(runs))) names(runs) <- runs
   found <- file.exists(vapply(runs, results_path, ""))
@@ -119,6 +144,9 @@ analyse_runs <- function(runs, name, spend = NULL, stars = NULL, charts = TRUE, 
   if (!is.null(stars) && all(c("id", "rating") %in% names(stars))) {
     rows$stars <- suppressWarnings(as.numeric(stars$rating[match(rows$id, as.character(stars$id))]))
   }
+  if (!is.null(stars) && all(c("id", "weight") %in% names(stars))) {
+    rows$weight <- as.numeric(stars$weight[match(rows$id, as.character(stars$id))])
+  }
   summary <- do.call(rbind, lapply(names(runs), function(m) {
     summarise_model(rows[rows$model == m, ], spend = if (m %in% names(spend)) spend[[m]] else NA_real_)
   }))
@@ -126,6 +154,17 @@ analyse_runs <- function(runs, name, spend = NULL, stars = NULL, charts = TRUE, 
   out_dir <- file.path(AN_DIR, name)
   dir.create(out_dir, recursive = TRUE, showWarnings = FALSE)
   utils::write.csv(summary, file.path(out_dir, "summary.csv"), row.names = FALSE)
+  if ("stars" %in% names(rows) && any(!is.na(rows$stars))) {
+    by_stars <- do.call(rbind, lapply(names(runs), function(m) {
+      d <- rows[rows$model == m & !is.na(rows$stars), ]
+      do.call(rbind, lapply(split(d, d$stars), function(g) {
+        g$weight <- NULL                                    # one star: weights are all equal
+        cbind(stars = g$stars[1], summarise_model(g)[, c("model", "rows", "share_high", "accuracy_first",
+              "brier_first", "brier_second", "update_told_high", "update_told_low", "adopted", "moved_away")])
+      }))
+    }))
+    utils::write.csv(by_stars[, c(2, 1, 3:ncol(by_stars))], file.path(out_dir, "by_stars.csv"), row.names = FALSE)
+  }
   utils::write.csv(rows, file.path(out_dir, "rows.csv"), row.names = FALSE)
   if (charts) {
     plot_first_vs_second(rows, file.path(out_dir, "first_vs_second.png"))
@@ -138,8 +177,10 @@ analyse_runs <- function(runs, name, spend = NULL, stars = NULL, charts = TRUE, 
     show <- summary[, c("model", "rows", "auc_first", "accuracy_first", "brier_first", "brier_second",
                         "update_told_high", "update_told_low", "adopted", "moved_away")]
     show[-(1:2)] <- lapply(show[-(1:2)], round, 2)
-    message(sprintf("\n%d rows; %.0f%% of reviews were high (more than 2.5 stars).",
-                    nrow(rows), 100 * mean(rows$high, na.rm = TRUE)))
+    weighted <- "weight" %in% names(rows) && any(!is.na(rows$weight))
+    message(sprintf("\n%d rows; %.0f%% of reviews were high (more than 2.5 stars)%s.",
+                    nrow(rows), 100 * summary$share_high[1],
+                    if (weighted) ", weighted to the population. Measures are weighted" else ""))
     print(show, row.names = FALSE)
     message("\nSaved to ", normalizePath(out_dir, winslash = "/"))
   }

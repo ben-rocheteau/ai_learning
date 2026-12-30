@@ -3,6 +3,7 @@
 #   measures how good its first guess is and how far its second guess moves toward
 #   what "our model" said. Saves in 0_Data/4_Analysis/{RUN_ID}/:
 #     summary.csv               one row of measures per model (see 3_Analysis/1_Functions/analysis.R)
+#     by_stars.csv              the same measures for each star rating (Amazon datasets)
 #     rows.csv                  every row: model, id, rating_class, first, second, update, ...
 #     first_vs_second.png       first guess against second guess, per model
 #     measures.png              ranking, accuracy and updating, all models side by side

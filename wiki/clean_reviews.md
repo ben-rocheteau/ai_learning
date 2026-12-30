@@ -41,4 +41,4 @@ clean <- clean_reviews(raw, c(review = "review", rating = "sentiment"),
 ## Related
 
 - **Calls:** [`add_rating_class`](add_rating_class)
-- **Called by:** [`build_dataset`](build_dataset)
+- **Called by:** [`build_dataset`](build_dataset), [`build_stratified_dataset`](build_stratified_dataset)

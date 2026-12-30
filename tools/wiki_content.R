@@ -853,7 +853,8 @@ FUNCTIONS[["auc"]] <- list(
   internal = FALSE,
   summary = r"-(Area under the ROC curve: how well a score ranks positives above negatives.)-",
   args = c(score = r"-(Numeric scores, e.g. the first guesses.)-",
-           positive = r"-(`TRUE`/`FALSE` for each score: the right answer.)-"),
+           positive = r"-(`TRUE`/`FALSE` for each score: the right answer.)-",
+           weight = r"-(Optional weight per row (stratified datasets): each positive/negative pair counts by the product of their weights.)-"),
   value = r"-(The chance that a random positive scores higher than a random negative, ties counting half: 0.5 is chance, 1 is a perfect ranking. `NA` if either group is empty. Rows with a missing score are left out.)-",
   example = r"-(auc(c(90, 80, 30, 60), c(TRUE, TRUE, FALSE, FALSE))
 #> 1)-"
@@ -885,7 +886,7 @@ FUNCTIONS[["summarise_model"]] <- list(
   summary = r"-(One row of measures for one model.)-",
   args = c(rows = r"-(One model's rows from [`analysis_rows`](analysis_rows).)-",
            spend = r"-(Dollars spent on the run, optional; adds cost per 1,000 rows and rows per $10.)-"),
-  value = r"-(One-row data frame. Columns:
+  value = r"-(One-row data frame. If `rows` has a `weight` column (a [stratified dataset](Script-build_stratified_dataset)), the quality measures are weighted so they describe the population; counts, tokens, time and cost are not. Columns:
 
 | Column | Meaning |
 |---|---|
@@ -910,11 +911,11 @@ FUNCTIONS[["analyse_runs"]] <- list(
   args = c(runs = r"-(Named character vector, model name to run ID, e.g. `c(haiku = "test_haiku", gpt = "test_gpt")`.)-",
            name = r"-(Output folder: `0_Data/4_Analysis/{name}/`.)-",
            spend = r"-(Optional named numeric vector of dollars spent per model, e.g. `c(haiku = 0.20)`.)-",
-           stars = r"-(Optional data frame with `id` and `rating`, usually `load_clean_data(DATASET)`, for the chart by star rating.)-",
+           stars = r"-(Optional data frame with `id` and `rating`, usually `load_clean_data(DATASET)`, for the per-star table and chart. If it has a `weight` column (a [stratified dataset](Script-build_stratified_dataset)), the summary is weighted.)-",
            charts = r"-(Save the charts.)-",
            verbose = r"-(Print the summary.)-"),
   value = r"-(Invisibly, the summary from [`summarise_model`](summarise_model), one row per model, with every tidy row in `attr(, "rows")`.)-",
-  details = r"-(Runs without a results file are skipped with a message. Saves `summary.csv`, `rows.csv`, `first_vs_second.png` ([`plot_first_vs_second`](plot_first_vs_second)), `measures.png` ([`plot_measures`](plot_measures)) and, when star ratings are available, `first_guess_by_stars.png` ([`plot_by_stars`](plot_by_stars)).)-",
+  details = r"-(Runs without a results file are skipped with a message. Saves `summary.csv`, `by_stars.csv` (the measures for each star rating, when star ratings are available), `rows.csv`, `first_vs_second.png` ([`plot_first_vs_second`](plot_first_vs_second)), `measures.png` ([`plot_measures`](plot_measures)) and, when star ratings are available, `first_guess_by_stars.png` ([`plot_by_stars`](plot_by_stars)).)-",
   example = r"-(a <- analyse_runs(c(haiku = "test_haiku", gpt = "test_gpt"), name = "test",
                   spend = c(haiku = 0.20, gpt = 0.73), stars = load_clean_data("amazon_All_Beauty"))
 View(a))-"
@@ -977,3 +978,77 @@ FUNCTIONS[[".ap_effort"]] <- list(
 #> claude doesn't take effort "none"; using "low".
 #> "low")-"
 )
+
+FILES[["1_Data_Cleaning/1_Functions/stratified.R"]] <- r"-(Step 1, stratified alternative: pilot spreads, Neyman and other allocations, and the stratified build.)-"
+FILES[["1_Data_Cleaning/build_stratified_dataset.R"]] <- r"-(Step 1, stratified alternative: the script you run.)-"
+
+FUNCTIONS[["pilot_spread"]] <- list(
+  summary = r"-(Spread (standard deviation) of a measure inside each stratum, from a pilot run of step 2. Neyman allocation uses it.)-",
+  args = c(run_id = r"-(The pilot's run ID. Every `results_{run_id}_*.arrow` (one per model) is used, or `results_{run_id}.arrow` for a single-model run.)-",
+           dataset = r"-(The clean dataset the pilot ran on; each row's stratum comes from it.)-",
+           strata = r"-(Column of that dataset defining the strata. Default `"rating"`.)-",
+           measure = r"-(`"first"` (default) or `"second"` guess, or `"first_error"` / `"second_error"`, the squared error of the guess as a probability.)-"),
+  value = r"-(A data frame with `stratum`, `sd`, `n_pilot` (rows in the pilot) and `models`. `sd` pools the models: the square root of their average variance.)-",
+  example = r"-(pilot_spread("test", "amazon_All_Beauty")
+#>   stratum    sd n_pilot models
+#>         1 11.73     147      6
+#>         3 30.49      90      6   ...)-"
+)
+
+FUNCTIONS[[".strat_label"]] <- list(
+  internal = TRUE,
+  summary = r"-(Stratum labels as text, with numbers written without trailing zeros (`5.0` becomes `"5"`), so ratings match across files.)-",
+  args = c(x = r"-(Values of the strata column.)-"),
+  value = r"-(Character vector.)-"
+)
+
+FUNCTIONS[["allocate_strata"]] <- list(
+  summary = r"-(Splits a sample of `n` rows between strata.)-",
+  args = c(share = r"-(Named numeric: each stratum's share of the population.)-",
+           n = r"-(Total rows.)-",
+           method = r"-(`"neyman"` (rows proportional to share × sd), `"proportional"`, `"equal"`, or named counts such as ``c(`2` = 400, `3` = 600)``.)-",
+           sd = r"-(Named numeric: the spread in each stratum, for `"neyman"` (from [`pilot_spread`](pilot_spread)).)-",
+           min_n = r"-(At least this many rows per stratum, or all it has if fewer. Default 30.)-",
+           max_n = r"-(Named numeric: rows available in each stratum. A stratum that reaches it keeps it, and the others share the rest in the same proportions.)-"),
+  value = r"-(Named integer counts that add up to `n` (except for your own counts, which are used as given). Stops if there aren't enough rows.)-",
+  example = r"-(allocate_strata(c(`1` = .147, `2` = .05, `3` = .09, `4` = .115, `5` = .598), 1000, "neyman",
+                sd = c(`1` = 11.7, `2` = 19.5, `3` = 30.5, `4` = 19.1, `5` = 11.2))
+#>   1   2   3   4   5
+#> 120  68 192 153 467)-"
+)
+
+FUNCTIONS[["build_stratified_dataset"]] <- list(
+  summary = r"-(Builds a stratified clean dataset from one or more raw datasets, and saves it as `0_Data/1_Clean_Data/{name}.arrow` with `source`, `stratum` and `weight` columns. What [build_stratified_dataset.R](Script-build_stratified_dataset) runs.)-",
+  args = c(name = r"-(Name of the new dataset; not the name of a raw dataset.)-",
+           sources = r"-(One or more raw datasets, e.g. `c("amazon_All_Beauty", "amazon_Software")`.)-",
+           provider = r"-(Rewrite model, as in [`build_dataset`](build_dataset); `NULL` skips the rewrite.)-",
+           instructions = r"-(Rewrite instructions.)-",
+           batch_size = r"-(Reviews per rewrite request.)-",
+           n = r"-(Rows in the sample. Default 1000.)-",
+           allocation = r"-(`"neyman"` (default), `"proportional"`, `"equal"`, or named counts per stratum. See [`allocate_strata`](allocate_strata).)-",
+           pilot = r"-(For Neyman: `list(run_id = ..., dataset = ...)`, the earlier step 2 run.)-",
+           measure = r"-(What Neyman uses from the pilot; see [`pilot_spread`](pilot_spread). Default `"first"`.)-",
+           strata = r"-(Column defining the strata, after cleaning. Default `"rating"`.)-",
+           by_source = r"-(`TRUE`: separate strata for each source. Default `FALSE`.)-",
+           pool = r"-(Rows read from each raw dataset to sample from. Default 20000.)-",
+           min_n = r"-(At least this many rows per stratum. Default 30.)-",
+           seed = r"-(For the pools and the sample. Default 42.)-",
+           verbose = r"-(Print progress and the allocation.)-"),
+  value = r"-(The clean data frame, invisibly. Ids are `{source}:{row in the raw file}`. The weight of a row is W_h / (n_h / n): its stratum's population share over its sample share, averaging 1.)-",
+  details = r"-(Population shares come from the pools: each pool row stands for (rows in its raw file / rows read), so a bigger source counts for more. The allocation table is printed, written to the build log and stored in the file's metadata.)-"
+)
+
+FUNCTIONS[[".rewrite_and_save"]] <- list(
+  internal = TRUE,
+  summary = r"-(Rewrites the reviews (if a provider is given) and saves the clean dataset. Shared by [`build_dataset`](build_dataset) and [`build_stratified_dataset`](build_stratified_dataset).)-",
+  args = c(clean = r"-(The cleaned sample.)-", name = r"-(Dataset name, for the file names.)-",
+           provider = r"-(Rewrite model or `NULL`.)-", instructions = r"-(Rewrite instructions.)-",
+           batch_size = r"-(Reviews per request.)-", log_file = r"-(Build log.)-",
+           meta = r"-(List stored in the file's metadata.)-", verbose = r"-(Print progress.)-"),
+  value = r"-(The data frame, invisibly. If the rewrite stops early (quota, Ctrl+C), nothing is saved yet and progress is kept for the next run.)-"
+)
+
+FUNCTIONS[[".wmean"]] <- list(internal = TRUE, summary = r"-(Weighted mean, ignoring NAs.)-",
+  args = c(x = r"-(Values.)-", w = r"-(Weights.)-"), value = r"-(A number, or NA.)-")
+FUNCTIONS[[".wmedian"]] <- list(internal = TRUE, summary = r"-(Weighted median, ignoring NAs.)-",
+  args = c(x = r"-(Values.)-", w = r"-(Weights.)-"), value = r"-(A number, or NA.)-")

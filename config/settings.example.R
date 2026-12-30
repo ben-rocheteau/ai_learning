@@ -34,6 +34,27 @@ REWRITE_INSTRUCTIONS <- paste(
 
 BATCH_SIZE <- 20                   # reviews per rewrite request
 
+# ---- Step 1, stratified alternative: build_stratified_dataset.R ------------------
+# A stratified sample (by star rating, by default) from one or more raw datasets,
+# saved as 0_Data/1_Clean_Data/<STRAT_NAME>.arrow with a weight per row. To use it in
+# steps 2 and 3, set DATASET <- STRAT_NAME above. Uses REWRITER, REWRITE_INSTRUCTIONS
+# and BATCH_SIZE from step 1.
+STRAT_NAME       <- "beauty_stratified"            # not the name of a raw dataset
+STRAT_SOURCES    <- c("amazon_All_Beauty")         # one or more raw datasets
+STRAT_N          <- 1000                           # rows in the sample
+# "neyman": strata get rows in proportion to (population share x spread of the
+# pilot's answers in them); "proportional": like a random sample; "equal"; or your
+# own counts, e.g. c(`1` = 100, `2` = 300, `3` = 300, `4` = 150, `5` = 150)
+STRAT_ALLOCATION <- "neyman"
+STRAT_MEASURE    <- "first"   # Neyman uses the spread of: "first" guess, "first_error",
+                              # "second" guess or "second_error"
+STRAT_PILOT      <- list(run_id = "test", dataset = "amazon_All_Beauty")  # an earlier step 2 run
+STRAT_BY         <- "rating"  # column defining the strata
+STRAT_BY_SOURCE  <- FALSE     # TRUE: separate strata for each source dataset
+STRAT_MIN        <- 30        # at least this many rows per stratum
+STRAT_POOL       <- 20000     # rows read from each raw dataset to draw the sample from
+STRAT_SEED       <- 42
+
 # ---- Step 2: run_prompter.R -----------------------------------------------------
 RUN_ID <- "pilot"                  # start of the results and log file names: each model's
                                    # run is RUN_ID plus its name, e.g. pilot_haiku. Reuse to resume.
