@@ -28,6 +28,10 @@ Thumbs.db
 *.vrb
 *.fls
 *.fdb_latexmk
+*.bbl
+*.bcf
+*.blg
+*.run.xml
 *.synctex.gz
 
 # --- API keys (copy config/api_keys.example.env to config/api_keys.env) ---
