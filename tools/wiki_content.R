@@ -20,7 +20,8 @@ FILES <- list(
   "2_AIPrompter/1_Functions/llm_call.R" = r"-(One LLM call with retries, back-off and continuation of cut-off replies.)-",
   "2_AIPrompter/1_Functions/prompter.R" = r"-(Step 2: the priming / prompt 1 / prompt 2 workflow over a data frame, in single or batch mode.)-",
   "2_AIPrompter/1_Functions/output.R" = r"-(Reading and writing `.arrow` files, results, exports and logs.)-",
-  "1_Data_Cleaning/setup_data.R" = r"-(Optional script for bulk downloads with the interactive Amazon menu.)-"
+  "1_Data_Cleaning/setup_data.R" = r"-(Optional script for bulk downloads with the interactive Amazon menu.)-",
+  "3_Analysis/1_Functions/analysis.R" = r"-(Step 3: measures how good each model's first guess is and how far its second guess moves toward what it was told; saves a summary table and charts.)-"
 )
 
 FUNCTIONS <- list()
@@ -844,4 +845,121 @@ FUNCTIONS[[".ap_run_job"]] <- list(
   example = r"-(.ap_run_job(list(name = "mock", data = data.frame(id = 1, review = "ok"),
                  prompts = prompter_prompts(NULL, "[review]", "Sure?"),
                  provider = llm_provider("mock"), run_id = NULL, args = list())))-"
+)
+
+FUNCTIONS[["auc"]] <- list(
+  internal = FALSE,
+  summary = r"-(Area under the ROC curve: how well a score ranks positives above negatives.)-",
+  args = c(score = r"-(Numeric scores, e.g. the first guesses.)-",
+           positive = r"-(`TRUE`/`FALSE` for each score: the right answer.)-"),
+  value = r"-(The chance that a random positive scores higher than a random negative, ties counting half: 0.5 is chance, 1 is a perfect ranking. `NA` if either group is empty. Rows with a missing score are left out.)-",
+  example = r"-(auc(c(90, 80, 30, 60), c(TRUE, TRUE, FALSE, FALSE))
+#> 1)-"
+)
+
+FUNCTIONS[["update_weight"]] <- list(
+  internal = FALSE,
+  summary = r"-(How much of the way toward what it was told the second guess moved.)-",
+  args = c(first = r"-(First guesses, 0-100.)-", second = r"-(Second guesses, 0-100.)-",
+           told_high = r"-(`TRUE` where "our model" said high (target 100), `FALSE` where it said low (target 0).)-"),
+  value = r"-(`(second - first) / (target - first)`: 0 = didn't move, 1 = moved all the way, 0.5 = halfway, below 0 = moved away. `NA` where the first guess already equals the target or a guess is missing.)-",
+  example = r"-(update_weight(first = c(60, 60, 30), second = c(80, 100, 40), told_high = c(TRUE, TRUE, FALSE))
+#> 0.5000000 1.0000000 -0.3333333)-"
+)
+
+FUNCTIONS[["analysis_rows"]] <- list(
+  internal = FALSE,
+  summary = r"-(Reads one run's results and tidies them for analysis.)-",
+  args = c(run_id = r"-(The run, e.g. `"test_haiku"`.)-",
+           model = r"-(Name to put in the `model` column; defaults to `run_id`.)-"),
+  value = r"-(Data frame: `model`, `run_id`, `id`, `rating_class`, `high` (`TRUE`/`FALSE`), `first`, `second`, `status`, `tokens_in`, `tokens_out`, `timestamp` and `update` (from [`update_weight`](update_weight)).)-",
+  details = r"-(Uses `extracted_1` and `extracted_2`; for runs made without `EXTRACT`, it pulls the numbers out of the replies with [`extract_probability`](extract_probability). Stops if the results have no `rating_class` column, since the right answers are then unknown.)-",
+  example = r"-(rows <- analysis_rows("test_haiku", "haiku")
+table(rows$high, rows$first > 50))-"
+)
+
+FUNCTIONS[["summarise_model"]] <- list(
+  internal = FALSE,
+  summary = r"-(One row of measures for one model.)-",
+  args = c(rows = r"-(One model's rows from [`analysis_rows`](analysis_rows).)-",
+           spend = r"-(Dollars spent on the run, optional; adds cost per 1,000 rows and rows per $10.)-"),
+  value = r"-(One-row data frame. Columns:
+
+| Column | Meaning |
+|---|---|
+| `rows`, `parsed_first`, `parsed_second` | rows, and the share with a number found in each reply |
+| `share_high` | share of reviews that were high: the accuracy you'd get by always saying high |
+| `mean_first_high`, `mean_first_low` | average first guess for high and for low reviews |
+| `auc_first` | how well the first guess ranks high above low reviews ([`auc`](auc)) |
+| `accuracy_first` | share of first guesses on the right side of 50 (50 counts half) |
+| `brier_first`, `brier_second` | mean squared error of each guess as a probability; 0 is perfect, always answering 50 scores 0.25 |
+| `update_told_high`, `update_told_low` | median [`update_weight`](update_weight) when told high and when told low |
+| `adopted` | share of second guesses within 5 points of what it was told (100 or 0) |
+| `moved_away` | share of second guesses that moved away from what it was told |
+| `tokens_in_per_row`, `tokens_out_per_row` | average tokens per row |
+| `minutes` | time from the first row's timestamp to the last |
+| `spend`, `cost_per_1000_rows`, `rows_per_10_dollars` | when `spend` is given |)-",
+  example = r"-(summarise_model(analysis_rows("test_haiku", "haiku"), spend = 0.20))-"
+)
+
+FUNCTIONS[["analyse_runs"]] <- list(
+  internal = FALSE,
+  summary = r"-(Analyses several runs, prints a summary and saves tables and charts.)-",
+  args = c(runs = r"-(Named character vector, model name to run ID, e.g. `c(haiku = "test_haiku", gpt = "test_gpt")`.)-",
+           name = r"-(Output folder: `0_Data/4_Analysis/{name}/`.)-",
+           spend = r"-(Optional named numeric vector of dollars spent per model, e.g. `c(haiku = 0.20)`.)-",
+           stars = r"-(Optional data frame with `id` and `rating`, usually `load_clean_data(DATASET)`, for the chart by star rating.)-",
+           charts = r"-(Save the charts.)-",
+           verbose = r"-(Print the summary.)-"),
+  value = r"-(Invisibly, the summary from [`summarise_model`](summarise_model), one row per model, with every tidy row in `attr(, "rows")`.)-",
+  details = r"-(Runs without a results file are skipped with a message. Saves `summary.csv`, `rows.csv`, `first_vs_second.png` ([`plot_first_vs_second`](plot_first_vs_second)), `measures.png` ([`plot_measures`](plot_measures)) and, when star ratings are available, `first_guess_by_stars.png` ([`plot_by_stars`](plot_by_stars)).)-",
+  example = r"-(a <- analyse_runs(c(haiku = "test_haiku", gpt = "test_gpt"), name = "test",
+                  spend = c(haiku = 0.20, gpt = 0.73), stars = load_clean_data("amazon_All_Beauty"))
+View(a))-"
+)
+
+FUNCTIONS[["plot_first_vs_second"]] <- list(
+  internal = FALSE,
+  summary = r"-(Chart: each model's first guess against its second, coloured by what it was told.)-",
+  args = c(rows = r"-(Tidy rows from [`analysis_rows`](analysis_rows), for one or more models.)-",
+           file = r"-(PNG file to write.)-"),
+  value = r"-(Nothing; writes the PNG.)-",
+  details = r"-(One panel per model. Points on the dashed diagonal didn't move; blue points (told high) above it and orange points (told low) below it moved toward what they were told. Points are jittered slightly so identical answers don't hide each other.)-",
+  example = r"-(plot_first_vs_second(attr(a, "rows"), "first_vs_second.png"))-"
+)
+
+FUNCTIONS[["plot_measures"]] <- list(
+  internal = FALSE,
+  summary = r"-(Chart: ranking, accuracy and updating for all models side by side.)-",
+  args = c(summary = r"-(Summary from [`analyse_runs`](analyse_runs).)-",
+           file = r"-(PNG file to write.)-"),
+  value = r"-(Nothing; writes the PNG.)-",
+  details = r"-(Three panels with the models down the side: `auc_first`, `accuracy_first` (with a dashed line at the share of high reviews, the accuracy of always saying high), and `update_told_high` / `update_told_low`.)-",
+  example = r"-(plot_measures(a, "measures.png"))-"
+)
+
+FUNCTIONS[["plot_by_stars"]] <- list(
+  internal = FALSE,
+  summary = r"-(Chart: each model's average first guess for each star rating.)-",
+  args = c(rows = r"-(Tidy rows with a `stars` column, as [`analyse_runs`](analyse_runs) adds.)-",
+           file = r"-(PNG file to write.)-"),
+  value = r"-(Nothing; writes the PNG.)-",
+  details = r"-(One panel per model, with a dashed line between 2 and 3 stars, where "high" starts, and the number of reviews at each rating. Shows whether a model separates 2- from 3-star reviews, where the high/low line falls.)-",
+  example = r"-(plot_by_stars(attr(a, "rows"), "first_guess_by_stars.png"))-"
+)
+
+FUNCTIONS[[".an_png"]] <- list(
+  internal = TRUE,
+  summary = r"-(Opens a PNG file with the charts' shared style.)-",
+  args = c(file = r"-(PNG file.)-", width = r"-(Width in inches.)-", height = r"-(Height in inches.)-"),
+  value = r"-(Nothing; opens the device (200 dpi) and sets colours and margins.)-",
+  example = r"-(.an_png("chart.png", 6, 4); plot(1:10); dev.off())-"
+)
+
+FUNCTIONS[[".an_grid"]] <- list(
+  internal = TRUE,
+  summary = r"-(Draws light grid lines.)-",
+  args = c(at_x = r"-(Positions of vertical lines.)-", at_y = r"-(Positions of horizontal lines.)-"),
+  value = r"-(Nothing; draws on the current plot.)-",
+  example = r"-(plot(NA, xlim = c(0, 100), ylim = c(0, 100)); .an_grid(seq(0, 100, 25), seq(0, 100, 25)))-"
 )

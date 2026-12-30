@@ -1,6 +1,6 @@
 # ai_learning
 
-The pipeline runs in two steps, on one dataset at a time (`imdb` or `amazon_<Category>`):
+The pipeline runs in three steps, on one dataset at a time (`imdb` or `amazon_<Category>`):
 
 1. **Dataset generation** (`1_Data_Cleaning/build_dataset.R`): download the raw data,
    take a seeded sample, clean it, and have Gemini rewrite each review into a
@@ -8,6 +8,9 @@ The pipeline runs in two steps, on one dataset at a time (`imdb` or `amazon_<Cat
 2. **AI prompting** (`2_AIPrompter/run_prompter.R`): send a priming prompt, then for each
    row prompt 1 (review) and prompt 2 (rating) to Claude, ChatGPT, Gemini or Meta (Muse Spark, or Llama via OpenRouter). Replies go to
    `0_Data/2_Outputs/results_{run_id}.arrow`, settings and events to `0_Data/3_Logs/log_{run_id}.txt`.
+3. **Analysis** (`3_Analysis/analyze_results.R`): how good each model's first guess is and how
+   far its second guess moves toward what it was told. Summary table and charts go to
+   `0_Data/4_Analysis/{RUN_ID}/`.
 
 ### Requirements
 
@@ -41,6 +44,7 @@ KAGGLE_KEY=...
 0_Data/1_Clean_Data/   {dataset}.arrow
 0_Data/2_Outputs/      results_{run_id}.arrow
 0_Data/3_Logs/         log_build_{dataset}.txt, log_{run_id}.txt
+0_Data/4_Analysis/     {RUN_ID}/summary.csv, rows.csv and charts
 ```
 
 ## Data setup
@@ -225,6 +229,38 @@ one <- prompt_one(list(transformed_review = "Great value.", rating_class = "high
 Default models are set in `2_AIPrompter/1_Functions/config.R`; check them against
 each provider's current model list.
 
+## Step 3: analyse the results (`3_Analysis/`)
+
+Open `3_Analysis/analyze_results.R` and Source it, or run `Rscript 3_Analysis/analyze_results.R`.
+It reads the results of every model in `MODELS` under your `RUN_ID` (models without results
+are skipped), prints a summary and saves to `0_Data/4_Analysis/{RUN_ID}/`:
+
+| File | What's in it |
+|---|---|
+| `summary.csv` | one row of measures per model (below) |
+| `rows.csv` | every row: model, id, right answer, first and second guess, how far it moved |
+| `first_vs_second.png` | first guess against second guess, one panel per model |
+| `measures.png` | ranking, accuracy and updating, all models side by side |
+| `first_guess_by_stars.png` | average first guess for each star rating (Amazon) |
+
+The main measures (probabilities 0-100, "high" = more than 2.5 stars):
+
+- **`auc_first`:** how well the first guess ranks high reviews above low ones. 0.5 is chance, 1 is perfect.
+- **`accuracy_first`:** share of first guesses on the right side of 50. Compare it with
+  `share_high`, the accuracy of always saying "high".
+- **`brier_first`, `brier_second`:** mean squared error of each guess as a probability. 0 is
+  perfect; always answering 50 scores 0.25.
+- **`update_told_high`, `update_told_low`:** median share of the gap to what "our model" said
+  that the second guess closed. 0 = ignored it, 1 = adopted it, below 0 = moved away.
+- **`adopted`, `moved_away`:** share of second guesses within 5 points of what it was told, and
+  share that moved the other way.
+
+To add cost per row, put what you spent in `config/settings.R`:
+
+```r
+SPEND <- c(sonnet = 3.22, haiku = 0.20, gpt = 0.73)   # dollars, by model name
+```
+
 ## Documentation
 
 Detailed docs (code structure, dependencies, one page per script and function) are in
@@ -267,6 +303,10 @@ config/
     llm_call.R                  # one LLM call with retries and continuation
     prompter.R                  # run_prompter(), prompt_one(), prompter_prompts()
     output.R                    # .arrow read/write, logs, write_results()
+3_Analysis/
+  analyze_results.R             # step 3 entry point
+  1_Functions/
+    analysis.R                  # measures, analyse_runs(), charts
 docs/slides/                    # overview slides (Beamer)
 .github/workflows/
   publish-wiki.yml              # copies wiki/ to the GitHub wiki on every change

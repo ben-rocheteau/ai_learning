@@ -30,4 +30,4 @@ table(res$status)
 ## Related
 
 - **Calls:** [`results_path`](results_path), [`read_arrow`](read_arrow)
-- **Called by:** [`run_prompter`](run_prompter)
+- **Called by:** [`run_prompter`](run_prompter), [`analysis_rows`](analysis_rows)

@@ -90,3 +90,10 @@ PROMPTS <- prompter_prompts(
 # Pulls the number out of each response into extracted_1 and extracted_2:
 # the first number from 0 to 100 in the reply. NULL = don't extract anything.
 EXTRACT <- extract_probability
+
+# ---- Step 3: analysis (3_Analysis/analyze_results.R) -----------------------------
+# Analyses the runs RUN_ID_<name> for each model in MODELS. Results go in
+# 0_Data/4_Analysis/<RUN_ID>/.
+# Optional: dollars spent on each model's run, to add cost per row to the summary.
+SPEND <- NULL
+# SPEND <- c(sonnet = 3.22, haiku = 0.20, gpt = 0.73, gemini = 0.53, muse = 10.32, llama = 0.41)
