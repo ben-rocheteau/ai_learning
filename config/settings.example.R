@@ -96,4 +96,4 @@ EXTRACT <- extract_probability
 # 0_Data/4_Analysis/<RUN_ID>/.
 # Optional: dollars spent on each model's run, to add cost per row to the summary.
 SPEND <- NULL
-# SPEND <- c(sonnet = 3.22, haiku = 0.20, gpt = 0.73, gemini = 3.34, muse = 10.32, llama = 0.41)
+# SPEND <- c(sonnet = 3.22, haiku = 0.20, gpt = 0.73, gemini = 0.53, muse = 10.32, llama = 0.41)
