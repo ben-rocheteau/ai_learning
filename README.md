@@ -307,7 +307,6 @@ config/
   analyze_results.R             # step 3 entry point
   1_Functions/
     analysis.R                  # measures, analyse_runs(), charts
-docs/slides/                    # overview slides (Beamer)
 .github/workflows/
   publish-wiki.yml              # copies wiki/ to the GitHub wiki on every change
 tools/

@@ -93,7 +93,6 @@ ai_learning/
 │   ├── analyze_results.R           step 3 entry point
 │   └── 1_Functions/
 │       └── analysis.R              measures, analyse_runs(), charts
-├── docs/slides/                    overview slides (Beamer)
 ├── tools/                          wiki generator
 └── wiki/                           source of these wiki pages
 ```
