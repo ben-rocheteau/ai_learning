@@ -1,0 +1,4 @@
+[0] Config.pm:307> INFO - This is Biber 2.19
+[0] Config.pm:310> INFO - Logfile is 'experiment_dec2026.blg'
+[71] biber:340> INFO - === Wed Dec 30, 2026, 02:01:28
+[87] Biber.pm:419> INFO - Reading 'experiment_dec2026.bcf'
