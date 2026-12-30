@@ -456,12 +456,14 @@ FUNCTIONS[["llm_provider"]] <- list(
            max_tokens = r"-(Maximum length of each reply, in tokens. Current models think before answering and that counts too, so the default is a generous 4096.)-",
            temperature = r"-(`NULL` (default) uses the provider's default. Leave it unset for current Claude models and some OpenAI models, which reject any other value; setting it for Claude gives a warning.)-",
            seed = r"-(Integer sent with every request where the API supports it (Gemini, OpenAI and OpenRouter, all on a best-effort basis). Claude's and Meta's APIs have no seed, so it is ignored there.)-",
+           effort = r"-(How much hidden thinking the model does: `"none"`, `"minimal"`, `"low"`, `"medium"`, `"high"`, `"xhigh"` or `"max"`. `NULL` (default) leaves the model's own default. Sent as `output_config.effort` to Claude, `reasoning_effort` to ChatGPT and Meta, `reasoning.effort` to OpenRouter, and `thinkingConfig.thinkingLevel` to Gemini. A level the API doesn't take is moved to the nearest one it does, with a message: Claude takes `low` to `max` (thinking can't be turned off), Gemini `minimal` to `high`. Which levels a given model accepts can differ; Muse rejects `"none"`. Thinking is billed as output, so lower effort costs less, but may change the answers.)-",
            base_url = r"-(`NULL` uses the official API. Set it for a proxy or another OpenAI-compatible server, e.g. Llama on your own computer with Ollama: `llm_provider("llama", model = "llama3.3", base_url = "http://localhost:11434/v1", api_key = "ollama")`.)-"),
   value = r"-(An object of class `llm_provider`; printing it shows the provider, model and settings.)-",
   details = r"-(Stops if the name is unknown. A missing API key only stops things at the first request (as `llm_fatal`), with a message saying where to put the key, so a settings file can set up models for both steps without every key. Each provider's API format, default model, key name and address are set in `AP_PROVIDERS` in `2_AIPrompter/1_Functions/config.R`; `meta` and `llama` use OpenAI's request format.)-",
   example = r"-(claude <- llm_provider("claude", model = "claude-haiku-5-5")
 meta   <- llm_provider("meta")
 llama  <- llm_provider("llama", seed = 42)
+muse   <- llm_provider("meta", effort = "low")   # less hidden thinking, lower cost
 gemini <- llm_provider("gemini", model = "gemini-flash-lite-latest", temperature = 0, seed = 42)
 dry    <- llm_provider("mock"))-"
 )
@@ -962,4 +964,16 @@ FUNCTIONS[[".an_grid"]] <- list(
   args = c(at_x = r"-(Positions of vertical lines.)-", at_y = r"-(Positions of horizontal lines.)-"),
   value = r"-(Nothing; draws on the current plot.)-",
   example = r"-(plot(NA, xlim = c(0, 100), ylim = c(0, 100)); .an_grid(seq(0, 100, 25), seq(0, 100, 25)))-"
+)
+
+FUNCTIONS[[".ap_effort"]] <- list(
+  internal = TRUE,
+  summary = r"-(Checks a thinking effort level and moves it to the nearest level the API takes.)-",
+  args = c(effort = r"-(The level asked for, or `NULL`.)-",
+           style = r"-(How the provider takes effort, from `AP_PROVIDERS`: `"anthropic"`, `"reasoning_effort"`, `"openrouter"`, `"gemini"` or `"none"`.)-",
+           provider_name = r"-(Provider name, for messages.)-"),
+  value = r"-(The level to send, or `NULL`. Stops for a level not in `AP_EFFORT_LEVELS`; for a level the API doesn't take (from `AP_EFFORT_SUPPORTED`), uses the nearest one and says so.)-",
+  example = r"-(.ap_effort("none", "anthropic", "claude")
+#> claude doesn't take effort "none"; using "low".
+#> "low")-"
 )

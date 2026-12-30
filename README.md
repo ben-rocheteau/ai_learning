@@ -218,6 +218,9 @@ one <- prompt_one(list(transformed_review = "Great value.", rating_class = "high
 - **Settings:** leave `temperature` unset: current Claude models and some OpenAI models
   reject it. Replies may be up to `max_tokens = 4096` tokens, which includes the model's
   hidden thinking.
+- **Thinking effort:** `llm_provider(..., effort = "low")` sets how much hidden thinking a
+  model does (`"minimal"` to `"high"`, plus `"none"`, `"xhigh"`, `"max"` where taken). Thinking
+  is billed as output, so it drives cost and time; it is logged and must match to resume.
 - **Seeds:** ChatGPT, Gemini and OpenRouter accept a seed (best effort); Claude's and
   Meta's APIs have none. The seed used is logged either way.
 - **Robust to limits:** cut-off replies are continued, rate limits and server errors are

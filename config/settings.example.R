@@ -48,6 +48,10 @@ DELAY    <- 0                      # seconds between requests, if rate limits ar
 # Leave temperature unset: current Claude models (and some OpenAI ones) reject it.
 # max_tokens includes the model's hidden "thinking", so keep it generous.
 # The seed is ignored by Claude and Meta (their APIs have none).
+# effort sets how much hidden "thinking" a model does: "minimal", "low", "medium",
+# "high" (also "none", "xhigh", "max" where the API takes them). Leave it out for the
+# model's default. Thinking is most of the cost and time for Muse and Gemini.
+#   e.g. muse = llm_provider("meta", max_tokens = 4096, effort = "low")
 MODELS <- list(
   mock = llm_provider("mock")
 )

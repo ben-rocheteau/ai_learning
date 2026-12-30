@@ -113,14 +113,14 @@ run_prompter <- function(data, prompts, provider, run_id = NULL,
   settings <- list(
     run_id = run_id, dataset = dataset, mode = mode, provider = provider$name,
     model = provider$model, max_tokens = provider$max_tokens, temperature = provider$temperature,
-    seed = provider$seed,
+    seed = provider$seed, effort = provider$effort,
     seed_note = if (!is.null(provider$seed) && !provider$seed_supported) "not supported by this API",
     priming = prompts$priming, prompt_1 = prompts$prompt_1, prompt_2 = prompts$prompt_2,
     columns_used = used, rows_in_data = nrow(data)
   )
   # Settings that must match to resume a run.
   key_settings <- c("dataset", "mode", "provider", "model", "max_tokens", "temperature", "seed",
-                    "priming", "prompt_1", "prompt_2")
+                    "effort", "priming", "prompt_1", "prompt_2")
 
   # ---- Files and resume ----
   out_file <- if (save) results_path(run_id)

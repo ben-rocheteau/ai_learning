@@ -23,7 +23,7 @@
 #               llm_provider("llama", model = "llama3.3", base_url = "http://localhost:11434/v1",
 #                            api_key = "ollama")
 llm_provider <- function(name = "claude", model = NULL, api_key = NULL, max_tokens = 4096,
-                         temperature = NULL, seed = NULL, base_url = NULL) {
+                         temperature = NULL, seed = NULL, base_url = NULL, effort = NULL) {
   key <- tolower(name)
   key <- if (key %in% names(AP_PROVIDER_ALIASES)) AP_PROVIDER_ALIASES[[key]] else key
   if (!key %in% names(AP_PROVIDERS)) {
@@ -45,8 +45,11 @@ llm_provider <- function(name = "claude", model = NULL, api_key = NULL, max_toke
             "Leave temperature = NULL unless you use an older model that accepts it.", call. = FALSE)
   }
 
+  effort <- .ap_effort(effort, cfg$effort %||% "none", key)
+
   structure(list(
     name = key, format = cfg$format, model = model, api_key = api_key, key_env = cfg$key_env,
+    effort = effort, effort_style = cfg$effort %||% "none",
     token_arg = cfg$token_arg, seed_supported = isTRUE(cfg$seed),
     max_tokens = as.integer(max_tokens), temperature = temperature,
     seed = if (is.null(seed)) NULL else as.integer(seed),
@@ -54,8 +57,30 @@ llm_provider <- function(name = "claude", model = NULL, api_key = NULL, max_toke
   ), class = "llm_provider")
 }
 
+# Check a thinking effort level and move it to the nearest level the API takes.
+.ap_effort <- function(effort, style, provider_name) {
+  if (is.null(effort)) return(NULL)
+  effort <- tolower(as.character(effort))
+  if (length(effort) != 1 || !effort %in% AP_EFFORT_LEVELS) {
+    stop("effort must be one of: ", paste(AP_EFFORT_LEVELS, collapse = ", "), call. = FALSE)
+  }
+  if (style == "none") {
+    if (provider_name != "mock") message("effort is ignored for ", provider_name, ".")
+    return(effort)
+  }
+  ok <- AP_EFFORT_SUPPORTED[[style]]
+  if (!effort %in% ok) {
+    rank <- match(effort, AP_EFFORT_LEVELS)
+    nearest <- ok[which.min(abs(match(ok, AP_EFFORT_LEVELS) - rank))]
+    message(sprintf("%s doesn't take effort \"%s\"; using \"%s\".", provider_name, effort, nearest))
+    effort <- nearest
+  }
+  effort
+}
+
 print.llm_provider <- function(x, ...) {
-  cat(sprintf("<llm_provider> %s, model %s, max_tokens %d%s%s\n", x$name, x$model, x$max_tokens,
+  cat(sprintf("<llm_provider> %s, model %s, max_tokens %d%s%s%s\n", x$name, x$model, x$max_tokens,
+              if (is.null(x$effort)) "" else sprintf(", effort %s", x$effort),
               if (is.null(x$temperature)) "" else sprintf(", temperature %s", x$temperature),
               if (is.null(x$seed)) "" else sprintf(", seed %d%s", x$seed,
                 if (x$seed_supported) "" else " (not supported by this API)")))
@@ -78,7 +103,8 @@ print.llm_provider <- function(x, ...) {
       headers = c(`x-api-key` = p$api_key, `anthropic-version` = "2023-06-01"),
       body = .ap_compact(list(
         model = p$model, max_tokens = p$max_tokens, system = system,
-        temperature = p$temperature, messages = messages
+        temperature = p$temperature, messages = messages,
+        output_config = if (!is.null(p$effort)) list(effort = p$effort)
       ))
     ),
     openai = {
@@ -86,7 +112,9 @@ print.llm_provider <- function(x, ...) {
         model = p$model,
         messages = c(if (!is.null(system)) list(list(role = "system", content = system)), messages),
         temperature = p$temperature, seed = if (p$seed_supported) p$seed,
-        response_format = if (json) list(type = "json_object")
+        response_format = if (json) list(type = "json_object"),
+        reasoning_effort = if (identical(p$effort_style, "reasoning_effort")) p$effort,
+        reasoning = if (identical(p$effort_style, "openrouter") && !is.null(p$effort)) list(effort = p$effort)
       )
       body[[p$token_arg %||% "max_completion_tokens"]] <- p$max_tokens
       list(
@@ -106,7 +134,8 @@ print.llm_provider <- function(x, ...) {
         )),
         generationConfig = .ap_compact(list(maxOutputTokens = p$max_tokens,
                                             temperature = p$temperature, seed = p$seed,
-                                            responseMimeType = if (json) "application/json"))
+                                            responseMimeType = if (json) "application/json",
+                                            thinkingConfig = if (!is.null(p$effort)) list(thinkingLevel = p$effort)))
       ))
     ),
     stop("No request builder for API format ", p$format)

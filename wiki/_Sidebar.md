@@ -138,6 +138,7 @@
 
 - [File overview](File-providers)
 - [`llm_provider`](llm_provider)
+- [`.ap_effort`](ap_effort)
 - [`print.llm_provider`](print_llm_provider)
 - [`.ap_compact`](ap_compact)
 - [`.ap_build_request`](ap_build_request)
