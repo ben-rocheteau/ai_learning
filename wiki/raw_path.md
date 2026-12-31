@@ -29,4 +29,4 @@ raw_path("imdb")
 ## Related
 
 - **Calls:** [`dataset_spec`](dataset_spec), [`amazon_path`](amazon_path)
-- **Called by:** [`build_dataset`](build_dataset), [`load_raw_dataset`](load_raw_dataset)
+- **Called by:** [`build_dataset`](build_dataset), [`load_raw_dataset`](load_raw_dataset), [`build_stratified_dataset`](build_stratified_dataset)

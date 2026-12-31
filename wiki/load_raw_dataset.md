@@ -1,6 +1,6 @@
 # `load_raw_dataset`
 
-**Main function** · defined in [load_data.R](File-load_data) ([`1_Data_Cleaning/1_Functions/load_data.R`](https://github.com/ben-rocheteau/ai_learning/blob/main/1_Data_Cleaning/1_Functions/load_data.R#L81))
+**Main function** · defined in [load_data.R](File-load_data) ([`1_Data_Cleaning/1_Functions/load_data.R`](https://github.com/ben-rocheteau/ai_learning/blob/main/1_Data_Cleaning/1_Functions/load_data.R#L82))
 
 Loads a dataset's raw file, optionally as a seeded random sample, with a stable `id` column.
 
@@ -35,4 +35,4 @@ raw <- load_raw_dataset("imdb", n = 500, seed = 1)
 ## Related
 
 - **Calls:** [`dataset_spec`](dataset_spec), [`.check_file`](check_file), [`raw_path`](raw_path), [`read_jsonl_gz`](read_jsonl_gz), [`sample_lines`](sample_lines)
-- **Called by:** [`build_dataset`](build_dataset)
+- **Called by:** [`build_dataset`](build_dataset), [`build_stratified_dataset`](build_stratified_dataset)

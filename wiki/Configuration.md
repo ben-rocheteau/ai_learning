@@ -99,6 +99,7 @@ What each script reads from `config/settings.R`:
 | Script | Settings |
 |---|---|
 | [build_dataset.R](Script-build_dataset) | `DATASET`, `N_ROWS`, `REWRITER` (model), `REWRITE_INSTRUCTIONS`, `BATCH_SIZE` |
+| [build_stratified_dataset.R](Script-build_stratified_dataset) | `STRAT_NAME`, `STRAT_SOURCES`, `STRAT_N`, `STRAT_ALLOCATION`, `STRAT_MEASURE`, `STRAT_PILOT`, `STRAT_BY`, `STRAT_BY_SOURCE`, `STRAT_MIN`, `STRAT_POOL`, `STRAT_SEED`, plus `REWRITER`, `REWRITE_INSTRUCTIONS`, `BATCH_SIZE` |
 | [run_prompter.R](Script-run_prompter) | `DATASET`, `RUN_ID`, `MODE`, `MAX_ROWS`, `DELAY`, `MODELS` (each model's temperature, seed, max tokens), `PARALLEL`, `PROMPTS`, `EXTRACT` |
 | [analyze_results.R](Script-analyze_results) | uses `DATASET`, `RUN_ID` and the names in `MODELS`; `SPEND` (optional dollars per model, for cost per row) |
 

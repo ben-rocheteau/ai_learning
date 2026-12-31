@@ -33,4 +33,4 @@ download_imdb()
 ## Related
 
 - **Calls:** [`check_packages`](check_packages), [`kaggle_handle`](kaggle_handle), [`download_file`](download_file)
-- **Called by:** [`build_dataset`](build_dataset), [`setup_data`](setup_data)
+- **Called by:** [`build_dataset`](build_dataset), [`build_stratified_dataset`](build_stratified_dataset), [`setup_data`](setup_data)

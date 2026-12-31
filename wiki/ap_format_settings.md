@@ -29,4 +29,4 @@ Character vector of lines; multi-line values (such as prompts) are indented belo
 ## Related
 
 - **Calls:** none
-- **Called by:** [`build_dataset`](build_dataset), [`run_prompter`](run_prompter)
+- **Called by:** [`build_dataset`](build_dataset), [`.rewrite_and_save`](rewrite_and_save), [`build_stratified_dataset`](build_stratified_dataset), [`run_prompter`](run_prompter)

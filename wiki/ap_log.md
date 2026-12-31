@@ -30,4 +30,4 @@ Nothing useful (called for its effect).
 ## Related
 
 - **Calls:** none
-- **Called by:** [`build_dataset`](build_dataset), [`run_prompter`](run_prompter)
+- **Called by:** [`build_dataset`](build_dataset), [`.rewrite_and_save`](rewrite_and_save), [`build_stratified_dataset`](build_stratified_dataset), [`run_prompter`](run_prompter)

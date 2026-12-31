@@ -35,4 +35,4 @@ write_arrow(mtcars, "cars.arrow", list(source = "datasets::mtcars"))
 ## Related
 
 - **Calls:** [`.ap_ipc_write`](ap_ipc_write)
-- **Called by:** [`rewrite_reviews`](rewrite_reviews), [`build_dataset`](build_dataset), [`run_prompter`](run_prompter)
+- **Called by:** [`rewrite_reviews`](rewrite_reviews), [`.rewrite_and_save`](rewrite_and_save), [`run_prompter`](run_prompter)

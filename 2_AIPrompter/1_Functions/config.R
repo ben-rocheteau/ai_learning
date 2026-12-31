@@ -93,13 +93,17 @@ load_settings <- function(env = parent.frame(), file = NULL) {
 # token_arg  for "openai" format: the name of the reply-length setting it accepts.
 # seed       whether the API accepts a random seed. Claude's has none; others are
 #            "best effort", so replies are still not guaranteed to be identical.
+# effort     how llm_provider(effort = ...) is sent: "anthropic" (output_config.effort),
+#            "reasoning_effort" (OpenAI and Meta), "openrouter" (reasoning.effort),
+#            "gemini" (thinkingConfig.thinkingLevel) or "none" (not sent).
 AP_PROVIDERS <- list(
   claude = list(
     format   = "anthropic",
     model    = "claude-sonnet-5-6",            # cheaper: "claude-haiku-5-5"
     key_env  = "ANTHROPIC_API_KEY",
     base_url = "https://api.anthropic.com/v1",
-    seed     = FALSE
+    seed     = FALSE,
+    effort   = "anthropic"
   ),
   chatgpt = list(
     format   = "openai",
@@ -107,7 +111,8 @@ AP_PROVIDERS <- list(
     key_env  = "OPENAI_API_KEY",
     base_url = "https://api.openai.com/v1",
     token_arg = "max_completion_tokens",
-    seed     = TRUE
+    seed     = TRUE,
+    effort   = "reasoning_effort"
   ),
   gemini = list(
     format   = "gemini",
@@ -115,7 +120,8 @@ AP_PROVIDERS <- list(
                                                # (cheaper: "gemini-flash-lite-latest")
     key_env  = c("GEMINI_API_KEY", "GOOGLE_API_KEY"),
     base_url = "https://generativelanguage.googleapis.com/v1beta",
-    seed     = TRUE
+    seed     = TRUE,
+    effort   = "gemini"
   ),
   meta = list(                                 # Meta Model API: Meta's own Muse Spark models
     format   = "openai",
@@ -123,7 +129,8 @@ AP_PROVIDERS <- list(
     key_env  = c("META_API_KEY", "MODEL_API_KEY"),
     base_url = "https://api.meta.ai/v1",
     token_arg = "max_completion_tokens",
-    seed     = FALSE
+    seed     = FALSE,
+    effort   = "reasoning_effort"
   ),
   llama = list(                                # Meta's open Llama models, hosted by OpenRouter
     format   = "openai",
@@ -131,15 +138,28 @@ AP_PROVIDERS <- list(
     key_env  = "OPENROUTER_API_KEY",
     base_url = "https://openrouter.ai/api/v1",
     token_arg = "max_tokens",
-    seed     = TRUE
+    seed     = TRUE,
+    effort   = "openrouter"
   ),
   mock = list(                                 # free, offline: echoes the prompt
     format   = "mock",
     model    = "mock",
     key_env  = character(),
     base_url = NA_character_,
-    seed     = TRUE
+    seed     = TRUE,
+    effort   = "none"
   )
+)
+
+# Thinking effort levels accepted by llm_provider(effort = ...), lowest first.
+# Not every API takes every level: llm_provider() moves an unsupported level to the
+# nearest one the API takes, with a message.
+AP_EFFORT_LEVELS <- c("none", "minimal", "low", "medium", "high", "xhigh", "max")
+AP_EFFORT_SUPPORTED <- list(
+  anthropic        = c("low", "medium", "high", "xhigh", "max"),   # thinking can't be turned off
+  reasoning_effort = AP_EFFORT_LEVELS,                              # per model; Muse rejects "none"
+  openrouter       = c("none", "minimal", "low", "medium", "high", "xhigh"),
+  gemini           = c("minimal", "low", "medium", "high")
 )
 
 # Other names accepted by llm_provider().

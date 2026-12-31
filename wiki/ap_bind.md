@@ -34,4 +34,4 @@ Lets a run resume from a results file saved by an older version of the code, wit
 ## Related
 
 - **Calls:** none
-- **Called by:** [`run_prompter`](run_prompter)
+- **Called by:** [`build_stratified_dataset`](build_stratified_dataset), [`run_prompter`](run_prompter)

@@ -14,7 +14,8 @@ llm_provider(
   max_tokens = 4096,
   temperature = NULL,
   seed = NULL,
-  base_url = NULL
+  base_url = NULL,
+  effort = NULL
 )
 ```
 
@@ -29,6 +30,7 @@ llm_provider(
 | `temperature` | `NULL` (default) uses the provider's default. Leave it unset for current Claude models and some OpenAI models, which reject any other value; setting it for Claude gives a warning. |
 | `seed` | Integer sent with every request where the API supports it (Gemini, OpenAI and OpenRouter, all on a best-effort basis). Claude's and Meta's APIs have no seed, so it is ignored there. |
 | `base_url` | `NULL` uses the official API. Set it for a proxy or another OpenAI-compatible server, e.g. Llama on your own computer with Ollama: `llm_provider("llama", model = "llama3.3", base_url = "http://localhost:11434/v1", api_key = "ollama")`. |
+| `effort` | How much hidden thinking the model does: `"none"`, `"minimal"`, `"low"`, `"medium"`, `"high"`, `"xhigh"` or `"max"`. `NULL` (default) leaves the model's own default. Sent as `output_config.effort` to Claude, `reasoning_effort` to ChatGPT and Meta, `reasoning.effort` to OpenRouter, and `thinkingConfig.thinkingLevel` to Gemini. A level the API doesn't take is moved to the nearest one it does, with a message: Claude takes `low` to `max` (thinking can't be turned off), Gemini `minimal` to `high`. Which levels a given model accepts can differ; Muse rejects `"none"`. Thinking is billed as output, so lower effort costs less, but may change the answers. |
 
 ## Value
 
@@ -44,11 +46,12 @@ Stops if the name is unknown. A missing API key only stops things at the first r
 claude <- llm_provider("claude", model = "claude-haiku-5-5")
 meta   <- llm_provider("meta")
 llama  <- llm_provider("llama", seed = 42)
+muse   <- llm_provider("meta", effort = "low")   # less hidden thinking, lower cost
 gemini <- llm_provider("gemini", model = "gemini-flash-lite-latest", temperature = 0, seed = 42)
 dry    <- llm_provider("mock")
 ```
 
 ## Related
 
-- **Calls:** [`%||%`](null-default-operator)
+- **Calls:** [`%||%`](null-default-operator), [`.ap_effort`](ap_effort)
 - **Called by:** no other function (you call it directly)

@@ -1,6 +1,6 @@
 # `summarise_model`
 
-**Main function** · defined in [analysis.R](File-analysis) ([`3_Analysis/1_Functions/analysis.R`](https://github.com/ben-rocheteau/ai_learning/blob/main/3_Analysis/1_Functions/analysis.R#L74))
+**Main function** · defined in [analysis.R](File-analysis) ([`3_Analysis/1_Functions/analysis.R`](https://github.com/ben-rocheteau/ai_learning/blob/main/3_Analysis/1_Functions/analysis.R#L93))
 
 One row of measures for one model.
 
@@ -19,7 +19,7 @@ summarise_model(rows, spend = NA_real_)
 
 ## Value
 
-One-row data frame. Columns:
+One-row data frame. If `rows` has a `weight` column (a [stratified dataset](Script-build_stratified_dataset)), the quality measures are weighted so they describe the population; counts, tokens, time and cost are not. Columns:
 
 | Column | Meaning |
 |---|---|
@@ -44,5 +44,5 @@ summarise_model(analysis_rows("test_haiku", "haiku"), spend = 0.20)
 
 ## Related
 
-- **Calls:** [`auc`](auc)
+- **Calls:** [`.wmean`](wmean), [`auc`](auc), [`.wmedian`](wmedian)
 - **Called by:** [`analyse_runs`](analyse_runs)

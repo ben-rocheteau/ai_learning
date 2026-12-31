@@ -49,5 +49,5 @@ clean <- build_dataset("imdb", llm_provider("mock"), "Paraphrase each review.")
 
 ## Related
 
-- **Calls:** [`check_packages`](check_packages), [`dataset_spec`](dataset_spec), [`raw_path`](raw_path), [`download_amazon`](download_amazon), [`download_imdb`](download_imdb), [`load_raw_dataset`](load_raw_dataset), [`clean_reviews`](clean_reviews), [`.ap_log`](ap_log), [`.ap_format_settings`](ap_format_settings), [`rewrite_reviews`](rewrite_reviews), [`clean_path`](clean_path), [`write_arrow`](write_arrow)
+- **Calls:** [`check_packages`](check_packages), [`dataset_spec`](dataset_spec), [`raw_path`](raw_path), [`download_amazon`](download_amazon), [`download_imdb`](download_imdb), [`load_raw_dataset`](load_raw_dataset), [`clean_reviews`](clean_reviews), [`.ap_log`](ap_log), [`.ap_format_settings`](ap_format_settings), [`.rewrite_and_save`](rewrite_and_save)
 - **Called by:** no other function (you call it directly)

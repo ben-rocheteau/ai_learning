@@ -3,6 +3,7 @@
 **Scripts you run**
 
 - [build_dataset.R](Script-build_dataset) (step 1)
+- [build_stratified_dataset.R](Script-build_stratified_dataset) (step 1, stratified)
 - [run_prompter.R](Script-run_prompter) (step 2)
 - [analyze_results.R](Script-analyze_results) (step 3)
 - [setup_data.R](Script-setup_data) (bulk downloads)
@@ -17,6 +18,7 @@
 - [`.rewrite_batch`](rewrite_batch)
 - [`rewrite_reviews`](rewrite_reviews)
 - [`build_dataset`](build_dataset)
+- [`.rewrite_and_save`](rewrite_and_save)
 
 </details>
 
@@ -62,6 +64,16 @@
 - [`load_imdb`](load_imdb)
 - [`clean_path`](clean_path)
 - [`load_clean_data`](load_clean_data)
+
+</details>
+
+<details><summary>stratified.R</summary>
+
+- [File overview](File-stratified)
+- [`pilot_spread`](pilot_spread)
+- [`.strat_label`](strat_label)
+- [`allocate_strata`](allocate_strata)
+- [`build_stratified_dataset`](build_stratified_dataset)
 
 </details>
 
@@ -138,6 +150,7 @@
 
 - [File overview](File-providers)
 - [`llm_provider`](llm_provider)
+- [`.ap_effort`](ap_effort)
 - [`print.llm_provider`](print_llm_provider)
 - [`.ap_compact`](ap_compact)
 - [`.ap_build_request`](ap_build_request)
@@ -154,6 +167,8 @@
 
 - [File overview](File-analysis)
 - [`auc`](auc)
+- [`.wmean`](wmean)
+- [`.wmedian`](wmedian)
 - [`update_weight`](update_weight)
 - [`analysis_rows`](analysis_rows)
 - [`summarise_model`](summarise_model)

@@ -29,7 +29,7 @@ read_jsonl_gz <- function(path, n_max = NULL) {
 
 # Seeded random sample of `n` lines from a (gzipped) text file, without loading
 # the whole file: one pass counts the lines, a second keeps the chosen ones.
-# Returns list(lines, line_numbers).
+# Returns list(lines, line_numbers, total), total being the file's number of lines.
 sample_lines <- function(path, n, seed, chunk = 100000L) {
   count <- 0L
   con <- gzfile(.check_file(path), "r")
@@ -49,7 +49,7 @@ sample_lines <- function(path, n, seed, chunk = 100000L) {
     got <- got + length(idx)
     seen <- seen + length(x)
   }
-  list(lines = out, line_numbers = keep)
+  list(lines = out, line_numbers = keep, total = count)
 }
 
 # Which definition in config/datasets.R a dataset name uses.
@@ -78,6 +78,7 @@ raw_path <- function(dataset) {
 
 # Raw data with an `id` column (row number in the raw file, so it never changes).
 # n = NULL reads every row; otherwise a seeded random sample of n rows.
+# attr(, "total_rows") is the number of rows in the whole raw file.
 load_raw_dataset <- function(dataset, n = NULL, seed = 42) {
   spec <- dataset_spec(dataset)
   path <- .check_file(raw_path(dataset))
@@ -85,14 +86,17 @@ load_raw_dataset <- function(dataset, n = NULL, seed = 42) {
     if (is.null(n)) {
       df <- read_jsonl_gz(path)
       ids <- seq_len(nrow(df))
+      total <- nrow(df)
     } else {
       s <- sample_lines(path, n, seed)
       df <- jsonlite::stream_in(textConnection(s$lines), verbose = FALSE)
       ids <- s$line_numbers
+      total <- s$total
     }
   } else {
     df <- utils::read.csv(path, stringsAsFactors = FALSE, encoding = "UTF-8")
     ids <- seq_len(nrow(df))
+    total <- nrow(df)
     if (!is.null(n) && n < nrow(df)) {
       set.seed(seed)
       keep <- sort(sample.int(nrow(df), n))
@@ -100,7 +104,7 @@ load_raw_dataset <- function(dataset, n = NULL, seed = 42) {
       ids <- keep
     }
   }
-  cbind(id = as.character(ids), df, stringsAsFactors = FALSE)
+  structure(cbind(id = as.character(ids), df, stringsAsFactors = FALSE), total_rows = total)
 }
 
 load_amazon_reviews <- function(category = "All_Beauty", n_max = NULL) {

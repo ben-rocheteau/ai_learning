@@ -35,4 +35,4 @@ download_amazon(c("Software", "Video_Games"), parts = "reviews")
 ## Related
 
 - **Calls:** [`check_packages`](check_packages), [`download_file`](download_file), [`amazon_url`](amazon_url), [`amazon_path`](amazon_path)
-- **Called by:** [`build_dataset`](build_dataset), [`download_amazon_interactive`](download_amazon_interactive), [`setup_data`](setup_data)
+- **Called by:** [`build_dataset`](build_dataset), [`download_amazon_interactive`](download_amazon_interactive), [`build_stratified_dataset`](build_stratified_dataset), [`setup_data`](setup_data)

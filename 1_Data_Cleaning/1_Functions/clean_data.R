@@ -176,17 +176,30 @@ build_dataset <- function(dataset, provider = NULL, instructions = NULL, batch_s
   rownames(clean) <- NULL
   say(sprintf("  %d rows sampled, %d after cleaning", nrow(raw), nrow(clean)))
 
-  # 3. Rewrite
+  # 3. Rewrite, 4. Save
+  if (!is.null(provider)) {
+    .ap_log(log_file, "== Build ", dataset, " ==\n",
+            paste(.ap_format_settings(list(n_rows = n, seed = spec$seed, columns = names(spec$columns))),
+                  collapse = "\n"))
+  }
+  .rewrite_and_save(clean, dataset, provider, instructions, batch_size, log_file,
+                    meta = list(dataset = dataset, n_rows = n, seed = spec$seed), verbose = verbose)
+}
+
+# Rewrite the reviews with an LLM (if provider is given) and save the clean dataset
+# as 0_Data/1_Clean_Data/{name}.arrow, with `meta` stored in the file. Shared by
+# build_dataset() and build_stratified_dataset(). If the rewrite stops (quota, Ctrl+C),
+# progress is kept and nothing is saved yet: running again continues it.
+.rewrite_and_save <- function(clean, name, provider, instructions, batch_size, log_file, meta = list(),
+                              verbose = TRUE) {
+  say <- function(...) if (verbose) message(...)
   info <- NULL
   if (!is.null(provider)) {
     if (is.null(instructions)) stop("Give rewrite instructions", call. = FALSE)
-    progress <- file.path(CLEAN_DIR, paste0(dataset, "_rewrite_progress.arrow"))
-    .ap_log(log_file, "== Build ", dataset, " ==\n",
-            paste(.ap_format_settings(list(n_rows = n, seed = spec$seed, columns = names(spec$columns),
-                                           provider = provider$name, model = provider$model,
-                                           temperature = provider$temperature, llm_seed = provider$seed,
-                                           batch_size = batch_size, instructions = instructions)),
-                  collapse = "\n"))
+    progress <- file.path(CLEAN_DIR, paste0(name, "_rewrite_progress.arrow"))
+    .ap_log(log_file, paste(.ap_format_settings(list(
+      provider = provider$name, model = provider$model, temperature = provider$temperature,
+      llm_seed = provider$seed, batch_size = batch_size, instructions = instructions)), collapse = "\n"))
     clean <- rewrite_reviews(clean, provider, instructions, batch_size, progress, verbose)
     info <- attr(clean, "rewrite")
     summary <- sprintf("Rewrite: %d of %d rows done, %d failed. Tokens: %s in / %s out.",
@@ -195,20 +208,18 @@ build_dataset <- function(dataset, provider = NULL, instructions = NULL, batch_s
     say(summary)
     .ap_log(log_file, summary, if (!is.null(info$stopped)) paste("\nSTOPPED:", info$stopped))
     if (!is.null(info$stopped)) {
-      message("\nSTOPPED: ", info$stopped, "\nProgress is saved; run build_dataset.R again to continue.")
+      message("\nSTOPPED: ", info$stopped, "\nProgress is saved; run the script again to continue.")
       return(invisible(clean))
     }
     if (info$failed == 0 && info$missing == 0) unlink(progress)
     else message(info$failed + info$missing, " rows were not rewritten (left empty); ",
-                 "run build_dataset.R again to retry them.")
+                 "run the script again to retry them.")
   }
 
-  # 4. Save
-  out <- clean_path(dataset)
+  out <- clean_path(name)
   attr(clean, "rewrite") <- NULL
-  write_arrow(clean, out, list(dataset = dataset, n_rows = n, seed = spec$seed,
-                               rewrite_model = provider$model, instructions = instructions,
-                               created = format(Sys.time())))
+  write_arrow(clean, out, c(meta, list(rewrite_model = provider$model, instructions = instructions,
+                                       created = format(Sys.time()))))
   say("Saved ", nrow(clean), " rows to ", out)
   invisible(clean)
 }

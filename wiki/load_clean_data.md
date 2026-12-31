@@ -1,6 +1,6 @@
 # `load_clean_data`
 
-**Main function** · defined in [load_data.R](File-load_data) ([`1_Data_Cleaning/1_Functions/load_data.R`](https://github.com/ben-rocheteau/ai_learning/blob/main/1_Data_Cleaning/1_Functions/load_data.R#L121))
+**Main function** · defined in [load_data.R](File-load_data) ([`1_Data_Cleaning/1_Functions/load_data.R`](https://github.com/ben-rocheteau/ai_learning/blob/main/1_Data_Cleaning/1_Functions/load_data.R#L125))
 
 Loads a clean dataset made by [build_dataset.R](Script-build_dataset). This is the usual input for the prompter.
 
@@ -34,4 +34,4 @@ View(data)
 ## Related
 
 - **Calls:** [`check_packages`](check_packages), [`read_arrow`](read_arrow), [`.check_file`](check_file), [`clean_path`](clean_path), [`add_rating_class`](add_rating_class), [`dataset_spec`](dataset_spec)
-- **Called by:** no other function (you call it directly)
+- **Called by:** [`pilot_spread`](pilot_spread)

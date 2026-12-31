@@ -13,3 +13,4 @@ Step 1: cleans a sample, has an LLM rewrite each review, and saves the clean dat
 | [`.rewrite_batch`](rewrite_batch) *(internal)* | Asks the model to rewrite one batch of reviews in a single JSON request. |
 | [`rewrite_reviews`](rewrite_reviews) | Rewrites every `review` into a new `transformed_review` column, several reviews per request, and can resume after a stop. |
 | [`build_dataset`](build_dataset) | Step 1 in one call: downloads, samples, cleans, rewrites and saves one dataset. |
+| [`.rewrite_and_save`](rewrite_and_save) *(internal)* | Rewrites the reviews (if a provider is given) and saves the clean dataset. Shared by [`build_dataset`](build_dataset) and [`build_stratified_dataset`](build_stratified_dataset). |

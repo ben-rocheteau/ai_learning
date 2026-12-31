@@ -29,4 +29,4 @@ df <- read_arrow("0_Data/1_Clean_Data/imdb.arrow")
 ## Related
 
 - **Calls:** [`.ap_ipc_read`](ap_ipc_read)
-- **Called by:** [`rewrite_reviews`](rewrite_reviews), [`load_clean_data`](load_clean_data), [`read_results`](read_results)
+- **Called by:** [`rewrite_reviews`](rewrite_reviews), [`load_clean_data`](load_clean_data), [`pilot_spread`](pilot_spread), [`read_results`](read_results)
